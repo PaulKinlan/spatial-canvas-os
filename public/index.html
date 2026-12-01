@@ -410,6 +410,72 @@
         </div>
       </section>
 
+      <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+        <div class="blueprint-header">
+          <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+          <h2>What You Actually Write With This Pattern</h2>
+          <p class="blueprint-intro">Replacing linear append-only DOM chat logs and server workspace databases with a Worker-driven <code>OffscreenCanvas</code> 2D graph whose camera coordinates and branching nodes serialize deterministically into <code>#cam=</code> URL hashes.</p>
+        </div>
+        <div class="blueprint-compare">
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code>// Linear append-only DOM list + backend DB persistence for every branch note
+const msgEl = document.createElement("article");
+msgEl.textContent = branchNote.summary;
+chatTranscriptEl.appendChild(msgEl);
+
+// Restoring or sharing branch state requires server IDs &amp; database round-trips:
+await fetch("/api/threads/" + threadId + "/nodes", {
+  method: "POST",
+  body: JSON.stringify({ parentId, x, y, summary: branchNote.summary }),
+});</code></pre>
+          </div>
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code>import { createBranchNode, encodeStateToHash, decodeStateFromHash }
+  from "./lib/canvas-state.js";
+
+// Branch in client memory; serialize camera + graph directly into URL hash
+const next = createBranchNode({ nodes, edges, camera, parentNodeId: selectedId });
+const hash = encodeStateToHash({ camera, nodes: next.nodes, edges: next.edges });
+history.replaceState(null, "", hash); // #cam=0,10,0.86&amp;g=eyJub2RlcyI6...
+
+// Copied URL restores exact camera + node graph with zero backend state:
+const restored = decodeStateFromHash(window.location.hash);</code></pre>
+          </div>
+        </div>
+        <details class="blueprint-details" open>
+          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js — transfer canvas control once to Dedicated Render Worker
+const offscreen = canvasEl.transferControlToOffscreen();
+const worker = new Worker("/canvas-renderer.js", { type: "module" });
+worker.postMessage({ type: "init", canvas: offscreen, width, height, dpr }, [offscreen]);
+worker.postMessage({ type: "render", scene: { camera, nodes, edges, selectedId } });
+
+// public/canvas-renderer.js — off-main-thread 2D paint + frustum metrics
+if (data.type === "init") {
+  offscreenCanvas = data.canvas;
+  ctx = offscreenCanvas.getContext("2d", { alpha: false });
+}
+const metrics = drawSpatialScene(ctx, { ...pendingScene, viewport });
+self.postMessage({ type: "metrics", metrics });</code></pre>
+        </details>
+        <div class="blueprint-shifts">
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What disappears</span>
+            <p>Linear chat DOM lists that collapse branching structure, per-note server database writes, and main-thread 2D paint blocking during pointer pan/zoom.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What becomes explicit</span>
+            <p>World/screen transforms (<code>worldToScreen()</code>, <code>screenToWorld()</code>), frustum culling metrics, <code>transferControlToOffscreen()</code> Worker boundaries, and Base64URL <code>#cam=x,y,z&amp;g=...</code> URL snapshots.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Platform gaps remaining</span>
+            <p>URL fragment length caps constrain large graphs without compression or OPFS storage, <code>OffscreenCanvas</code> pixels expose no DOM semantics without a mirrored list (<code>#node-directory-list</code>), and <code>transferControlToOffscreen()</code> permanently binds one canvas element to its worker.</p>
+          </div>
+        </div>
+      </section>
+
       <section aria-labelledby="wire-heading" class="wire-section">
         <div class="panel-header">
           <h2 id="wire-heading">Code &amp; HTTP Wire Inspector</h2>
