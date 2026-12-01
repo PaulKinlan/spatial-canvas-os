@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spatial Canvas OS — URL-Addressed OffscreenCanvas Hypermedia Workbench</title>
+    <meta
+      name="description"
+      content="URL-addressed infinite spatial canvas workbench using OffscreenCanvas Worker rendering, Pointer Events, frustum culling, and deterministic #cam= Base64URL hash state."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link visually-hidden">Skip to workbench</a>
+
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <nav aria-label="Essay provenance" class="breadcrumbs">
+          <a href="https://aifoc.us/" target="_blank" rel="noopener noreferrer">aifoc.us</a>
+          <span aria-hidden="true">/</span>
+          <a href="https://aifoc.us/hypermedia/" target="_blank" rel="noopener noreferrer">Hypermedia</a>
+          <span aria-hidden="true">/</span>
+          <a href="https://aifoc.us/super-apps/" target="_blank" rel="noopener noreferrer">Super Apps</a>
+          <span aria-hidden="true">/</span>
+          <span class="crumb-current">spatial-canvas-os</span>
+        </nav>
+
+        <nav aria-label="Specifications and source" class="topbar-links">
+          <a
+            href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Spec: OffscreenCanvas
+          </a>
+          <a
+            href="https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Spec: Pointer Events
+          </a>
+          <a
+            href="https://github.com/PaulKinlan/spatial-canvas-os"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" tabindex="-1" class="container page-stack">
+      <section class="hero">
+        <p class="eyebrow">SPATIAL HYPERMEDIA WORKBENCH · OFFSCREENCANVAS + POINTER EVENTS</p>
+        <h1>Spatial Canvas OS</h1>
+        <p class="hero-summary">
+          A stateless 2D research canvas where camera coordinates and directed hypermedia node graphs
+          serialize deterministically into <code>#cam=x,y,z&amp;g=...</code> URL fragments and render
+          off the main thread via <code>OffscreenCanvas</code>.
+        </p>
+      </section>
+
+      <section aria-labelledby="concept-heading">
+        <h2 id="concept-heading" class="section-label">Architecture Overview</h2>
+        <div class="concept-grid">
+          <article class="concept-card">
+            <h3>1. The Problem</h3>
+            <p>
+              Linear document feeds collapse parallel reading branches into vertical scroll history,
+              while browser canvas tools routinely trap state in server databases or block the main
+              UI thread during pointer pan and zoom redraws.
+            </p>
+          </article>
+          <article class="concept-card">
+            <h3>2. The Goal</h3>
+            <p>
+              Make every spatial workspace state a self-contained, shareable URL hash snapshot
+              (<code>#cam=x,y,z&amp;g=...</code>) with smooth Worker-thread rasterization and
+              embeddable <code>frame-ancestors</code> headers for <code>aifoc.us</code>.
+            </p>
+          </article>
+          <article class="concept-card">
+            <h3>3. How It Works</h3>
+            <p>
+              Pointer Events map screen coordinates into world space via <code>screenToWorld()</code>,
+              <code>computeVisibleViewportCount()</code> culls offscreen cards,
+              <code>canvas-renderer.js</code> paints inside a Web Worker, and
+              <code>history.replaceState()</code> keeps the Base64URL hash synchronized.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="diagram-heading" class="diagram-panel">
+        <div class="panel-header">
+          <h2 id="diagram-heading">Runtime Boundary Diagram</h2>
+          <span class="mono-tag">Main Thread ⇄ Web Worker ⇄ Edge Origin</span>
+        </div>
+        <div class="svg-wrap">
+          <svg
+            viewBox="0 0 960 220"
+            role="img"
+            aria-labelledby="svg-title svg-desc"
+            class="arch-svg"
+          >
+            <title id="svg-title">Spatial Canvas OS Runtime Architecture</title>
+            <desc id="svg-desc">
+              Four-stage pipeline: Pointer Events and history.replaceState on the main thread feed
+              pure spatial codec transforms in canvas-state.js, which transfers an OffscreenCanvas to
+              canvas-renderer.js in a Web Worker while Cloudflare Worker src/worker.ts serves /api/seed-graphs
+              and frame-ancestors CSP without COEP require-corp.
+            </desc>
+
+            <defs>
+              <marker
+                id="arrow"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8" />
+              </marker>
+            </defs>
+
+            <!-- Box 1 -->
+            <rect x="16" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="16" y="26" width="212" height="28" rx="8" fill="#eff6ff" />
+            <text x="28" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#1d4ed8">
+              1. MAIN THREAD INPUT
+            </text>
+            <text x="28" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              Pointer Events + DOM
+            </text>
+            <text x="28" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              setPointerCapture()
+            </text>
+            <text x="28" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              touch-action: none
+            </text>
+            <text x="28" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              history.replaceState()
+            </text>
+            <text x="28" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
+              #cam=x,y,z&amp;g=Base64URL
+            </text>
+
+            <!-- Arrow 1 -> 2 -->
+            <line x1="228" y1="110" x2="262" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+
+            <!-- Box 2 -->
+            <rect x="266" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="266" y="26" width="212" height="28" rx="8" fill="#f0fdfa" />
+            <text x="278" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#0f766e">
+              2. PURE SPATIAL CODEC
+            </text>
+            <text x="278" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              public/lib/canvas-state.js
+            </text>
+            <text x="278" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              screenToWorld / worldToScreen
+            </text>
+            <text x="278" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              hitTestNode(nodes, wx, wy)
+            </text>
+            <text x="278" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              computeVisibleViewportCount()
+            </text>
+            <text x="278" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
+              encodeStateToHash / decode
+            </text>
+
+            <!-- Arrow 2 -> 3 -->
+            <line x1="478" y1="110" x2="512" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+
+            <!-- Box 3 -->
+            <rect x="516" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="516" y="26" width="212" height="28" rx="8" fill="#fef3c7" />
+            <text x="528" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#92400e">
+              3. OFFSCREEN WORKER
+            </text>
+            <text x="528" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              public/canvas-renderer.js
+            </text>
+            <text x="528" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              transferControlToOffscreen()
+            </text>
+            <text x="528" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              rAF coalesced scene draw
+            </text>
+            <text x="528" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              Frustum culling + 2D cards
+            </text>
+            <text x="528" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#92400e">
+              Fallback: main-thread 2D
+            </text>
+
+            <!-- Arrow 3 -> 4 (Edge) -->
+            <line x1="728" y1="110" x2="762" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+
+            <!-- Box 4 -->
+            <rect x="766" y="26" width="178" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="766" y="26" width="178" height="28" rx="8" fill="#ecfdf5" />
+            <text x="778" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#166534">
+              4. EDGE WORKER
+            </text>
+            <text x="778" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              src/worker.ts
+            </text>
+            <text x="778" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              GET /api/seed-graphs
+            </text>
+            <text x="778" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              frame-ancestors aifoc.us
+            </text>
+            <text x="778" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              No COEP require-corp
+            </text>
+            <text x="778" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#166534">
+              run_worker_first: /, /api/*
+            </text>
+          </svg>
+        </div>
+      </section>
+
+      <section aria-labelledby="try-heading" class="try-section">
+        <h2 id="try-heading" class="section-label">3 Things To Try</h2>
+        <div class="try-grid">
+          <div class="try-card">
+            <div class="try-step">1. Switch Seed Graph</div>
+            <p>
+              Load the three hypermedia presets served by <code>/api/seed-graphs</code> and observe
+              camera framing, edges, and node layouts update immediately.
+            </p>
+            <button type="button" id="try-switch-preset" class="btn btn-secondary">
+              Cycle Next Seed Graph
+            </button>
+          </div>
+          <div class="try-card">
+            <div class="try-step">2. Pan/Drag Cards &amp; Watch #cam= Hash Update</div>
+            <p>
+              Drag empty canvas to pan, drag any card to reposition it, or trigger a sample camera
+              pan to inspect live <code>#cam=x,y,z&amp;g=...</code> URL synchronization.
+            </p>
+            <button type="button" id="try-pan-demo" class="btn btn-secondary">
+              Pan Camera &amp; Zoom In
+            </button>
+          </div>
+          <div class="try-card">
+            <div class="try-step">3. Add Branch Node &amp; Copy Shareable Snapshot Hash</div>
+            <p>
+              Append a connected branch card to the graph, verify it renders inside the Worker, and
+              copy the deterministic snapshot URL to clipboard.
+            </p>
+            <button type="button" id="try-branch-copy" class="btn btn-primary">
+              Add Branch &amp; Copy Hash URL
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="workbench-heading" class="workbench-panel">
+        <div class="workbench-header">
+          <div>
+            <h2 id="workbench-heading">Interactive Canvas Workbench</h2>
+            <p class="muted-note">
+              Pointer drag pans canvas or moves hit-tested cards; wheel zooms under cursor; arrow
+              keys pan when canvas has keyboard focus.
+            </p>
+          </div>
+          <div class="capability-bar" id="capability-bar" aria-label="Browser runtime capabilities"></div>
+        </div>
+
+        <div class="toolbar" role="toolbar" aria-label="Canvas graph controls">
+          <div class="toolbar-group">
+            <label for="preset-select" class="toolbar-label">Seed Graph</label>
+            <select id="preset-select" class="select-input">
+              <option value="hypermedia-threads">Hypermedia Threads</option>
+              <option value="protocol-stack">Protocol Stack Graph</option>
+              <option value="research-branching">Research Branching Tree</option>
+            </select>
+            <button type="button" id="btn-reset-seed" class="btn btn-secondary">Reset Seed</button>
+          </div>
+
+          <div class="toolbar-group">
+            <button type="button" id="btn-add-node" class="btn btn-primary">+ Add Research Card</button>
+            <button type="button" id="btn-zoom-out" class="btn btn-secondary" aria-label="Zoom out">
+              -
+            </button>
+            <button type="button" id="btn-zoom-reset" class="btn btn-secondary">100%</button>
+            <button type="button" id="btn-zoom-in" class="btn btn-secondary" aria-label="Zoom in">
+              +
+            </button>
+            <button type="button" id="btn-fit-graph" class="btn btn-secondary">Fit Graph</button>
+          </div>
+
+          <div class="toolbar-group toolbar-group-end">
+            <button type="button" id="btn-toggle-renderer" class="btn btn-secondary">
+              Renderer: Detecting...
+            </button>
+            <button type="button" id="btn-copy-hash" class="btn btn-secondary">
+              Copy Snapshot URL
+            </button>
+          </div>
+        </div>
+
+        <div class="status-strip" aria-live="polite" id="status-banner">
+          Initializing spatial canvas renderer...
+        </div>
+
+        <div class="workbench-body">
+          <div class="canvas-column">
+            <div class="canvas-stage" id="canvas-stage">
+              <canvas
+                id="spatial-canvas"
+                tabindex="0"
+                aria-label="Spatial hypermedia research canvas. Use pointer drag to pan or reposition cards, scroll wheel to zoom, or arrow keys when focused."
+              >
+                Spatial Canvas OS requires HTML5 Canvas support. Use the accessible node directory
+                panel beside this element to inspect and edit graph nodes.
+              </canvas>
+
+              <div class="canvas-hud" aria-live="polite">
+                <span id="hud-camera">cam(0, 0, 1.000)</span>
+                <span aria-hidden="true">·</span>
+                <span id="hud-frustum">visible 0/0</span>
+                <span aria-hidden="true">·</span>
+                <span id="hud-timing">0.00ms</span>
+                <span aria-hidden="true">·</span>
+                <span id="hud-thread">init</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="inspector-aside" aria-label="Selected node editor and node index">
+            <div class="aside-block">
+              <h3 class="aside-title">Selected Research Card</h3>
+              <form id="node-editor-form" class="node-form">
+                <div class="field-row">
+                  <label for="node-title-input">Title</label>
+                  <input id="node-title-input" type="text" maxlength="64" required />
+                </div>
+                <div class="field-row field-row-split">
+                  <div>
+                    <label for="node-kind-select">Kind</label>
+                    <select id="node-kind-select">
+                      <option value="hypermedia">hypermedia</option>
+                      <option value="specification">specification</option>
+                      <option value="runtime">runtime</option>
+                      <option value="protocol">protocol</option>
+                      <option value="surface">surface</option>
+                      <option value="branch">branch</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="node-coords-readonly">World Pos</label>
+                    <input id="node-coords-readonly" type="text" readonly />
+                  </div>
+                </div>
+                <div class="field-row">
+                  <label for="node-summary-input">Summary</label>
+                  <textarea id="node-summary-input" rows="3" maxlength="220"></textarea>
+                </div>
+                <div class="form-actions">
+                  <button type="button" id="btn-branch-selected" class="btn btn-secondary">
+                    Branch From Card
+                  </button>
+                  <button type="button" id="btn-delete-selected" class="btn btn-danger-outline">
+                    Delete Card
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="aside-block">
+              <div class="aside-header-row">
+                <h3 class="aside-title">Graph Nodes</h3>
+                <span id="node-count-pill" class="mono-tag">0 nodes</span>
+              </div>
+              <ul id="node-directory-list" class="node-directory"></ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section aria-labelledby="wire-heading" class="wire-section">
+        <div class="panel-header">
+          <h2 id="wire-heading">Code &amp; HTTP Wire Inspector</h2>
+          <span class="mono-tag">Live Deterministic Codec · Offscreen Telemetry · Edge Headers</span>
+        </div>
+
+        <div class="wire-accordions">
+          <details name="wire" open class="wire-details">
+            <summary class="wire-summary">
+              <span class="wire-summary-title">#cam= Hash URL Codec</span>
+              <span class="wire-summary-meta" id="summary-hash-meta">0 bytes</span>
+            </summary>
+            <div class="code-view">
+              <div class="code-toolbar">
+                <span>Deterministic Base64URL Hash State</span>
+                <span id="codec-ratio-badge" class="code-badge">URL-safe</span>
+              </div>
+              <pre id="inspector-hash-pre" class="code-pre"></pre>
+            </div>
+          </details>
+
+          <details name="wire" class="wire-details">
+            <summary class="wire-summary">
+              <span class="wire-summary-title">Canvas / OffscreenCanvas Telemetry</span>
+              <span class="wire-summary-meta" id="summary-telemetry-meta">frustum 0/0</span>
+            </summary>
+            <div class="code-view">
+              <div class="code-toolbar">
+                <span>Worker Message &amp; Frustum Culling Metrics</span>
+                <span id="telemetry-thread-badge" class="code-badge">detecting</span>
+              </div>
+              <pre id="inspector-telemetry-pre" class="code-pre"></pre>
+            </div>
+          </details>
+
+          <details name="wire" class="wire-details">
+            <summary class="wire-summary">
+              <span class="wire-summary-title">JSON Node Graph &amp; Edge HTTP Headers</span>
+              <span class="wire-summary-meta" id="summary-graph-meta">GET /api/seed-graphs</span>
+            </summary>
+            <div class="code-view">
+              <div class="code-toolbar">
+                <span>Live Snapshot JSON &amp; Observed Worker HTTP Headers</span>
+                <span id="http-status-badge" class="code-badge">HTTP 200</span>
+              </div>
+              <pre id="inspector-graph-pre" class="code-pre"></pre>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>spatial-canvas-os · Cloudflare Workers + OffscreenCanvas + Pointer Events</span>
+        <span>
+          <a href="/api/seed-graphs" target="_blank" rel="noopener noreferrer">GET /api/seed-graphs</a>
+          ·
+          <a href="/api/health" target="_blank" rel="noopener noreferrer">GET /api/health</a>
+        </span>
+      </div>
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
