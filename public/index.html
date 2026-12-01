@@ -415,6 +415,13 @@
           <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
           <h2>What You Actually Write With This Pattern</h2>
           <p class="blueprint-intro">Replacing linear append-only DOM chat logs and server workspace databases with a Worker-driven <code>OffscreenCanvas</code> 2D graph whose camera coordinates and branching nodes serialize deterministically into <code>#cam=</code> URL hashes.</p>
+          <div class="blueprint-files" aria-label="Real implementation source files">
+            <span class="blueprint-files-label">Real source files:</span>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/lib/canvas-state.js" target="_blank" rel="noopener noreferrer">public/lib/canvas-state.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/canvas-renderer.js" target="_blank" rel="noopener noreferrer">public/canvas-renderer.js</a>
+          </div>
         </div>
         <div class="blueprint-compare">
           <div class="blueprint-col">
@@ -444,6 +451,53 @@ history.replaceState(null, "", hash); // #cam=0,10,0.86&amp;g=eyJub2RlcyI6...
 const restored = decodeStateFromHash(window.location.hash);</code></pre>
           </div>
         </div>
+        <details class="blueprint-details blueprint-setup" open>
+          <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
+          <p class="blueprint-setup-note">End-to-end wiring from <code>public/index.html</code>, <code>public/lib/canvas-state.js</code>, <code>public/app.js</code>, and <code>public/canvas-renderer.js</code>: the page binds a <code>&lt;canvas&gt;</code> element, transfers presentation control to a Dedicated Module Worker via <code>transferControlToOffscreen()</code>, and encodes camera and node-edge snapshots into <code>#cam=x,y,z&amp;g=...</code> URL fragments.</p>
+          <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;div class="canvas-stage" id="canvas-stage"&gt;
+  &lt;canvas id="spatial-canvas" tabindex="0" aria-label="Spatial hypermedia research canvas."&gt;&lt;/canvas&gt;
+&lt;/div&gt;
+&lt;ul id="node-directory-list" class="node-directory"&gt;&lt;/ul&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+
+// 2. Concrete Seed Graph Definition &amp; #cam= Hash Serializer (public/lib/canvas-state.js)
+const SEED_HYPERMEDIA_THREADS = {
+  id: "hypermedia-threads", label: "Hypermedia Threads",
+  camera: { x: 0, y: 10, zoom: 0.86 },
+  nodes: [
+    { id: "ht-root", title: "URL-Addressed Canvas", kind: "hypermedia", x: -130, y: -215, w: 260, h: 126, summary: "Encodes camera coordinates and graph deltas into #cam=x,y,z&amp;g=... with zero server-side state." },
+    { id: "ht-affordance", title: "Hypermedia Controls", kind: "specification", x: -440, y: -25, w: 250, h: 126, summary: "Documents carry inline links, controls, and state transitions instead of out-of-band SDK contracts." },
+    { id: "ht-spatial", title: "2D Spatial Indexing", kind: "surface", x: -130, y: -25, w: 260, h: 126, summary: "World-space coordinates preserve parallel reading branches instead of flattening threads into scroll history." },
+    { id: "ht-offscreen", title: "OffscreenCanvas Worker", kind: "runtime", x: 185, y: -25, w: 260, h: 126, summary: "Transfers canvas presentation off the main thread via transferControlToOffscreen() and postMessage." },
+    { id: "ht-snapshot", title: "Deterministic Snapshots", kind: "protocol", x: -440, y: 165, w: 250, h: 126, summary: "Canonical JSON and Base64URL serialization ensure identical hashes reconstruct identical layouts." },
+    { id: "ht-embed", title: "Cross-Origin Frame Embed", kind: "surface", x: -130, y: 165, w: 260, h: 126, summary: "frame-ancestors CSP allows aifoc.us embedding while omitting COEP require-corp headers." },
+    { id: "ht-frustum", title: "Viewport Frustum Culling", kind: "runtime", x: 185, y: 165, w: 260, h: 126, summary: "Tests node bounding boxes against world-space viewport extents before submitting 2D draw calls." },
+  ],
+  edges: [
+    { from: "ht-root", to: "ht-affordance", relation: "links-via" }, { from: "ht-root", to: "ht-spatial", relation: "addresses" },
+    { from: "ht-root", to: "ht-offscreen", relation: "renders-with" }, { from: "ht-affordance", to: "ht-snapshot", relation: "serializes-to" },
+    { from: "ht-spatial", to: "ht-embed", relation: "embeds-in" }, { from: "ht-offscreen", to: "ht-frustum", relation: "culls-using" },
+  ],
+};
+export function encodeStateToHash({ camera, nodes, edges }) {
+  const normCamera = normalizeCamera(camera);
+  const payload = JSON.stringify({ nodes: nodes.map(normalizeNode).filter(Boolean), edges: edges.map(normalizeEdge).filter(Boolean) });
+  return `#cam=${normCamera.x},${normCamera.y},${normCamera.zoom}&amp;g=${base64UrlEncodeUtf8(payload)}`;
+}
+
+// 3. OffscreenCanvas Worker Wiring &amp; Edge Headers (public/app.js, public/canvas-renderer.js, src/worker.ts)
+const offscreen = canvasEl.transferControlToOffscreen();
+const renderWorker = new Worker("/canvas-renderer.js", { type: "module" });
+renderWorker.postMessage({ type: "init", canvas: offscreen, width, height, dpr }, [offscreen]);
+renderWorker.postMessage({ type: "render", scene: { camera, nodes, edges, selectedId } });
+// public/canvas-renderer.js — Worker message handler &amp; rAF paint:
+self.addEventListener("message", (event) =&gt; {
+  if (event.data?.type === "init") { offscreenCanvas = event.data.canvas; ctx = offscreenCanvas.getContext("2d", { alpha: false }); }
+  if (event.data?.type === "render") { pendingScene = event.data.scene; requestRender(); }
+});
+// flushRender(): const metrics = drawSpatialScene(ctx, { ...pendingScene, viewport }); self.postMessage({ type: "metrics", metrics });</code></pre>
+        </details>
         <details class="blueprint-details" open>
           <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
           <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js — transfer canvas control once to Dedicated Render Worker
