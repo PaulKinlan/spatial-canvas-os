@@ -62,353 +62,36 @@
         <p class="eyebrow">SPATIAL HYPERMEDIA WORKBENCH · OFFSCREENCANVAS + POINTER EVENTS</p>
         <h1>Spatial Canvas OS</h1>
         <p class="hero-summary">
-          A stateless 2D research canvas where camera coordinates and directed hypermedia node graphs
-          serialize deterministically into <code>#cam=x,y,z&amp;g=...</code> URL fragments and render
-          off the main thread via <code>OffscreenCanvas</code>.
+          <strong>Hypothesis:</strong> Mapping branching research graphs onto a URL-addressed
+          <code>#cam=x,y,z&amp;g=...</code> 2D canvas (<code>OffscreenCanvas</code> + frustum
+          culling) preserves parallel exploration context better than linear chat scrollback while
+          staying bookmarkable with zero backend database state.
         </p>
       </section>
 
-      <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+      <section class="why-callout" aria-label="Problem statement, hypothesis signals, and starting steps">
         <div class="why-callout-grid">
           <div class="why-callout-item">
             <span class="why-label">Why this exists</span>
-            <p>Linear chat logs bury branching explorations and parallel hypotheses under vertical scrollback, making structural comparisons difficult to inspect or share.</p>
+            <p>Linear chat logs bury branching explorations and parallel comparisons under vertical scrollback, while server-backed whiteboards break URL shareability.</p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">What it is good for</span>
-            <p>Arranging research notes and branched threads on an interactive 2D <code>OffscreenCanvas</code> workspace whose viewport and state pack cleanly into shareable <code>#cam=</code> URL hashes with no database required.</p>
+            <span class="why-label">Confirm vs. falsify</span>
+            <p><strong>Confirm:</strong> panning, zooming, and branching serialize deterministically into shareable <code>#cam=</code> URL hashes that restore identical state. <strong>Falsify:</strong> <code>&lt;canvas&gt;</code> degrades keyboard and screen-reader access unless paired with a synchronized DOM node tree (<code>#node-directory-list</code>).</p>
           </div>
           <div class="why-callout-item">
             <span class="why-label">What to try first</span>
-            <p>Pan, zoom, and drag cards on the canvas, click <strong>+ Add Research Card</strong> or <strong>Branch From Card</strong> to add a branch node, then click <strong>Copy Snapshot URL</strong> and reload the <code>#cam=</code> URL to verify deterministic state restoration.</p>
+            <p>Drag cards or pan the canvas, click <strong>+ Add Research Card</strong> or <strong>Branch From Card</strong>, then click <strong>Verify Hash Round-Trip</strong> or <strong>Copy Snapshot URL</strong> to confirm deterministic state restoration.</p>
           </div>
         </div>
       </section>
+
       <nav class="lab-jump-bar" aria-label="Quick section navigation">
-        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
-        <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+        <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Live Interactive Canvas</a>
+        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
       </nav>
-      <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
-        <div class="blueprint-header">
-          <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-          <h2>What You Actually Write With This Pattern</h2>
-          <p class="blueprint-intro">Replacing linear append-only DOM chat logs and server workspace databases with a Worker-driven <code>OffscreenCanvas</code> 2D graph whose camera coordinates and branching nodes serialize deterministically into <code>#cam=</code> URL hashes.</p>
-          <div class="blueprint-files" aria-label="Real implementation source files">
-            <span class="blueprint-files-label">Real source files:</span>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/lib/canvas-state.js" target="_blank" rel="noopener noreferrer">public/lib/canvas-state.js</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/canvas-renderer.js" target="_blank" rel="noopener noreferrer">public/canvas-renderer.js</a>
-          </div>
-        </div>
-        <div class="blueprint-compare">
-          <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code>// Linear append-only DOM list + backend DB persistence for every branch note
-const msgEl = document.createElement("article");
-msgEl.textContent = branchNote.summary;
-chatTranscriptEl.appendChild(msgEl);
 
-// Restoring or sharing branch state requires server IDs &amp; database round-trips:
-await fetch("/api/threads/" + threadId + "/nodes", {
-  method: "POST",
-  body: JSON.stringify({ parentId, x, y, summary: branchNote.summary }),
-});</code></pre>
-          </div>
-          <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code>import { createBranchNode, encodeStateToHash, decodeStateFromHash }
-  from "./lib/canvas-state.js";
-
-// Branch in client memory; serialize camera + graph directly into URL hash
-const next = createBranchNode({ nodes, edges, camera, parentNodeId: selectedId });
-const hash = encodeStateToHash({ camera, nodes: next.nodes, edges: next.edges });
-history.replaceState(null, "", hash); // #cam=0,10,0.86&amp;g=eyJub2RlcyI6...
-
-// Copied URL restores exact camera + node graph with zero backend state:
-const restored = decodeStateFromHash(window.location.hash);</code></pre>
-          </div>
-        </div>
-        <details class="blueprint-details blueprint-setup" open>
-          <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-          <p class="blueprint-setup-note">End-to-end wiring from <code>public/index.html</code>, <code>public/lib/canvas-state.js</code>, <code>public/app.js</code>, and <code>public/canvas-renderer.js</code>: the page binds a <code>&lt;canvas&gt;</code> element, transfers presentation control to a Dedicated Module Worker via <code>transferControlToOffscreen()</code>, and encodes camera and node-edge snapshots into <code>#cam=x,y,z&amp;g=...</code> URL fragments.</p>
-          <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;div class="canvas-stage" id="canvas-stage"&gt;
-  &lt;canvas id="spatial-canvas" tabindex="0" aria-label="Spatial hypermedia research canvas."&gt;&lt;/canvas&gt;
-&lt;/div&gt;
-&lt;ul id="node-directory-list" class="node-directory"&gt;&lt;/ul&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-
-// 2. Concrete Seed Graph Definition &amp; #cam= Hash Serializer (public/lib/canvas-state.js)
-const SEED_HYPERMEDIA_THREADS = {
-  id: "hypermedia-threads", label: "Hypermedia Threads",
-  camera: { x: 0, y: 10, zoom: 0.86 },
-  nodes: [
-    { id: "ht-root", title: "URL-Addressed Canvas", kind: "hypermedia", x: -130, y: -215, w: 260, h: 126, summary: "Encodes camera coordinates and graph deltas into #cam=x,y,z&amp;g=... with zero server-side state." },
-    { id: "ht-affordance", title: "Hypermedia Controls", kind: "specification", x: -440, y: -25, w: 250, h: 126, summary: "Documents carry inline links, controls, and state transitions instead of out-of-band SDK contracts." },
-    { id: "ht-spatial", title: "2D Spatial Indexing", kind: "surface", x: -130, y: -25, w: 260, h: 126, summary: "World-space coordinates preserve parallel reading branches instead of flattening threads into scroll history." },
-    { id: "ht-offscreen", title: "OffscreenCanvas Worker", kind: "runtime", x: 185, y: -25, w: 260, h: 126, summary: "Transfers canvas presentation off the main thread via transferControlToOffscreen() and postMessage." },
-    { id: "ht-snapshot", title: "Deterministic Snapshots", kind: "protocol", x: -440, y: 165, w: 250, h: 126, summary: "Canonical JSON and Base64URL serialization ensure identical hashes reconstruct identical layouts." },
-    { id: "ht-embed", title: "Cross-Origin Frame Embed", kind: "surface", x: -130, y: 165, w: 260, h: 126, summary: "frame-ancestors CSP allows aifoc.us embedding while omitting COEP require-corp headers." },
-    { id: "ht-frustum", title: "Viewport Frustum Culling", kind: "runtime", x: 185, y: 165, w: 260, h: 126, summary: "Tests node bounding boxes against world-space viewport extents before submitting 2D draw calls." },
-  ],
-  edges: [
-    { from: "ht-root", to: "ht-affordance", relation: "links-via" }, { from: "ht-root", to: "ht-spatial", relation: "addresses" },
-    { from: "ht-root", to: "ht-offscreen", relation: "renders-with" }, { from: "ht-affordance", to: "ht-snapshot", relation: "serializes-to" },
-    { from: "ht-spatial", to: "ht-embed", relation: "embeds-in" }, { from: "ht-offscreen", to: "ht-frustum", relation: "culls-using" },
-  ],
-};
-export function encodeStateToHash({ camera, nodes, edges }) {
-  const normCamera = normalizeCamera(camera);
-  const payload = JSON.stringify({ nodes: nodes.map(normalizeNode).filter(Boolean), edges: edges.map(normalizeEdge).filter(Boolean) });
-  return `#cam=${normCamera.x},${normCamera.y},${normCamera.zoom}&amp;g=${base64UrlEncodeUtf8(payload)}`;
-}
-
-// 3. OffscreenCanvas Worker Wiring &amp; Edge Headers (public/app.js, public/canvas-renderer.js, src/worker.ts)
-const offscreen = canvasEl.transferControlToOffscreen();
-const renderWorker = new Worker("/canvas-renderer.js", { type: "module" });
-renderWorker.postMessage({ type: "init", canvas: offscreen, width, height, dpr }, [offscreen]);
-renderWorker.postMessage({ type: "render", scene: { camera, nodes, edges, selectedId } });
-// public/canvas-renderer.js — Worker message handler &amp; rAF paint:
-self.addEventListener("message", (event) =&gt; {
-  if (event.data?.type === "init") { offscreenCanvas = event.data.canvas; ctx = offscreenCanvas.getContext("2d", { alpha: false }); }
-  if (event.data?.type === "render") { pendingScene = event.data.scene; requestRender(); }
-});
-// flushRender(): const metrics = drawSpatialScene(ctx, { ...pendingScene, viewport }); self.postMessage({ type: "metrics", metrics });</code></pre>
-        </details>
-        <details class="blueprint-details">
-          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js — transfer canvas control once to Dedicated Render Worker
-const offscreen = canvasEl.transferControlToOffscreen();
-const worker = new Worker("/canvas-renderer.js", { type: "module" });
-worker.postMessage({ type: "init", canvas: offscreen, width, height, dpr }, [offscreen]);
-worker.postMessage({ type: "render", scene: { camera, nodes, edges, selectedId } });
-
-// public/canvas-renderer.js — off-main-thread 2D paint + frustum metrics
-if (data.type === "init") {
-  offscreenCanvas = data.canvas;
-  ctx = offscreenCanvas.getContext("2d", { alpha: false });
-}
-const metrics = drawSpatialScene(ctx, { ...pendingScene, viewport });
-self.postMessage({ type: "metrics", metrics });</code></pre>
-        </details>
-        <div class="blueprint-shifts">
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">What disappears</span>
-            <p>Linear chat DOM lists that collapse branching structure, per-note server database writes, and main-thread 2D paint blocking during pointer pan/zoom.</p>
-          </div>
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">What becomes explicit</span>
-            <p>World/screen transforms (<code>worldToScreen()</code>, <code>screenToWorld()</code>), frustum culling metrics, <code>transferControlToOffscreen()</code> Worker boundaries, and Base64URL <code>#cam=x,y,z&amp;g=...</code> URL snapshots.</p>
-          </div>
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">Platform gaps remaining</span>
-            <p>URL fragment length caps constrain large graphs without compression or OPFS storage, <code>OffscreenCanvas</code> pixels expose no DOM semantics without a mirrored list (<code>#node-directory-list</code>), and <code>transferControlToOffscreen()</code> permanently binds one canvas element to its worker.</p>
-          </div>
-        </div>
-      </section>
       <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
-
-      <section aria-labelledby="concept-heading">
-        <h2 id="concept-heading" class="section-label">Architecture Overview</h2>
-        <div class="concept-grid">
-          <article class="concept-card">
-            <h3>1. The Problem</h3>
-            <p>
-              Linear document feeds collapse parallel reading branches into vertical scroll history,
-              while browser canvas tools routinely trap state in server databases or block the main
-              UI thread during pointer pan and zoom redraws.
-            </p>
-          </article>
-          <article class="concept-card">
-            <h3>2. The Goal</h3>
-            <p>
-              Make every spatial workspace state a self-contained, shareable URL hash snapshot
-              (<code>#cam=x,y,z&amp;g=...</code>) with smooth Worker-thread rasterization and
-              embeddable <code>frame-ancestors</code> headers for <code>aifoc.us</code>.
-            </p>
-          </article>
-          <article class="concept-card">
-            <h3>3. How It Works</h3>
-            <p>
-              Pointer Events map screen coordinates into world space via <code>screenToWorld()</code>,
-              <code>computeVisibleViewportCount()</code> culls offscreen cards,
-              <code>canvas-renderer.js</code> paints inside a Web Worker, and
-              <code>history.replaceState()</code> keeps the Base64URL hash synchronized.
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section aria-labelledby="diagram-heading" class="diagram-panel">
-        <div class="panel-header">
-          <h2 id="diagram-heading">Runtime Boundary Diagram</h2>
-          <span class="mono-tag">Main Thread ⇄ Web Worker ⇄ Edge Origin</span>
-        </div>
-        <div class="svg-wrap">
-          <svg
-            viewBox="0 0 960 220"
-            role="img"
-            aria-labelledby="svg-title svg-desc"
-            class="arch-svg"
-          >
-            <title id="svg-title">Spatial Canvas OS Runtime Architecture</title>
-            <desc id="svg-desc">
-              Four-stage pipeline: Pointer Events and history.replaceState on the main thread feed
-              pure spatial codec transforms in canvas-state.js, which transfers an OffscreenCanvas to
-              canvas-renderer.js in a Web Worker while Cloudflare Worker src/worker.ts serves /api/seed-graphs
-              and frame-ancestors CSP without COEP require-corp.
-            </desc>
-
-            <defs>
-              <marker
-                id="arrow"
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8" />
-              </marker>
-            </defs>
-
-            <!-- Box 1 -->
-            <rect x="16" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="16" y="26" width="212" height="28" rx="8" fill="#eff6ff" />
-            <text x="28" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#1d4ed8">
-              1. MAIN THREAD INPUT
-            </text>
-            <text x="28" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              Pointer Events + DOM
-            </text>
-            <text x="28" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              setPointerCapture()
-            </text>
-            <text x="28" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              touch-action: none
-            </text>
-            <text x="28" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              history.replaceState()
-            </text>
-            <text x="28" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
-              #cam=x,y,z&amp;g=Base64URL
-            </text>
-
-            <!-- Arrow 1 -> 2 -->
-            <line x1="228" y1="110" x2="262" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
-
-            <!-- Box 2 -->
-            <rect x="266" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="266" y="26" width="212" height="28" rx="8" fill="#f0fdfa" />
-            <text x="278" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#0f766e">
-              2. PURE SPATIAL CODEC
-            </text>
-            <text x="278" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              public/lib/canvas-state.js
-            </text>
-            <text x="278" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              screenToWorld / worldToScreen
-            </text>
-            <text x="278" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              hitTestNode(nodes, wx, wy)
-            </text>
-            <text x="278" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              computeVisibleViewportCount()
-            </text>
-            <text x="278" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
-              encodeStateToHash / decode
-            </text>
-
-            <!-- Arrow 2 -> 3 -->
-            <line x1="478" y1="110" x2="512" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
-
-            <!-- Box 3 -->
-            <rect x="516" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="516" y="26" width="212" height="28" rx="8" fill="#fef3c7" />
-            <text x="528" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#92400e">
-              3. OFFSCREEN WORKER
-            </text>
-            <text x="528" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              public/canvas-renderer.js
-            </text>
-            <text x="528" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              transferControlToOffscreen()
-            </text>
-            <text x="528" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              rAF coalesced scene draw
-            </text>
-            <text x="528" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              Frustum culling + 2D cards
-            </text>
-            <text x="528" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#92400e">
-              Fallback: main-thread 2D
-            </text>
-
-            <!-- Arrow 3 -> 4 (Edge) -->
-            <line x1="728" y1="110" x2="762" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
-
-            <!-- Box 4 -->
-            <rect x="766" y="26" width="178" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="766" y="26" width="178" height="28" rx="8" fill="#ecfdf5" />
-            <text x="778" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#166534">
-              4. EDGE WORKER
-            </text>
-            <text x="778" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              src/worker.ts
-            </text>
-            <text x="778" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              GET /api/seed-graphs
-            </text>
-            <text x="778" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              frame-ancestors aifoc.us
-            </text>
-            <text x="778" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              No COEP require-corp
-            </text>
-            <text x="778" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#166534">
-              run_worker_first: /, /api/*
-            </text>
-          </svg>
-        </div>
-      </section>
-
-      <section aria-labelledby="try-heading" class="try-section">
-        <h2 id="try-heading" class="section-label">3 Things To Try</h2>
-        <div class="try-grid">
-          <div class="try-card">
-            <div class="try-step">1. Switch Seed Graph</div>
-            <p>
-              Load the three hypermedia presets served by <code>/api/seed-graphs</code> and observe
-              camera framing, edges, and node layouts update immediately.
-            </p>
-            <button type="button" id="try-switch-preset" class="btn btn-secondary">
-              Cycle Next Seed Graph
-            </button>
-          </div>
-          <div class="try-card">
-            <div class="try-step">2. Pan/Drag Cards &amp; Watch #cam= Hash Update</div>
-            <p>
-              Drag empty canvas to pan, drag any card to reposition it, or trigger a sample camera
-              pan to inspect live <code>#cam=x,y,z&amp;g=...</code> URL synchronization.
-            </p>
-            <button type="button" id="try-pan-demo" class="btn btn-secondary">
-              Pan Camera &amp; Zoom In
-            </button>
-          </div>
-          <div class="try-card">
-            <div class="try-step">3. Add Branch Node &amp; Copy Shareable Snapshot Hash</div>
-            <p>
-              Append a connected branch card to the graph, verify it renders inside the Worker, and
-              copy the deterministic snapshot URL to clipboard.
-            </p>
-            <button type="button" id="try-branch-copy" class="btn btn-primary">
-              Add Branch &amp; Copy Hash URL
-            </button>
-          </div>
-        </div>
-      </section>
 
       <section aria-labelledby="workbench-heading" class="workbench-panel">
         <div class="workbench-header">
@@ -449,6 +132,9 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
             <button type="button" id="btn-toggle-renderer" class="btn btn-secondary">
               Renderer: Detecting...
             </button>
+            <button type="button" id="btn-verify-roundtrip" class="btn btn-secondary">
+              Verify Hash Round-Trip
+            </button>
             <button type="button" id="btn-copy-hash" class="btn btn-secondary">
               Copy Snapshot URL
             </button>
@@ -483,7 +169,7 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
             </div>
           </div>
 
-          <aside class="inspector-aside" aria-label="Selected node editor and node index">
+          <aside class="inspector-aside" aria-label="Selected node editor and accessible node index">
             <div class="aside-block">
               <h3 class="aside-title">Selected Research Card</h3>
               <form id="node-editor-form" class="node-form">
@@ -492,7 +178,7 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
                   <input id="node-title-input" type="text" maxlength="64" required />
                 </div>
                 <div class="field-row field-row-split">
-                  <div>
+                  <div class="field-sub">
                     <label for="node-kind-select">Kind</label>
                     <select id="node-kind-select">
                       <option value="hypermedia">hypermedia</option>
@@ -503,7 +189,7 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
                       <option value="branch">branch</option>
                     </select>
                   </div>
-                  <div>
+                  <div class="field-sub">
                     <label for="node-coords-readonly">World Pos</label>
                     <input id="node-coords-readonly" type="text" readonly />
                   </div>
@@ -525,12 +211,48 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
 
             <div class="aside-block">
               <div class="aside-header-row">
-                <h3 class="aside-title">Graph Nodes</h3>
+                <h3 class="aside-title">Accessible DOM Node Tree</h3>
                 <span id="node-count-pill" class="mono-tag">0 nodes</span>
               </div>
               <ul id="node-directory-list" class="node-directory"></ul>
             </div>
           </aside>
+        </div>
+      </section>
+
+      <section aria-labelledby="try-heading" class="try-section">
+        <h2 id="try-heading" class="section-label">3 Quick Experiments</h2>
+        <div class="try-grid">
+          <div class="try-card">
+            <div class="try-step">1. Switch Seed Graph</div>
+            <p>
+              Load the three hypermedia presets served by <code>/api/seed-graphs</code> and observe
+              camera framing, edges, and node layouts update immediately.
+            </p>
+            <button type="button" id="try-switch-preset" class="btn btn-secondary">
+              Cycle Next Seed Graph
+            </button>
+          </div>
+          <div class="try-card">
+            <div class="try-step">2. Pan/Drag Cards &amp; Watch #cam= Hash Update</div>
+            <p>
+              Drag empty canvas to pan, drag any card to reposition it, or trigger a sample camera
+              pan to inspect live <code>#cam=x,y,z&amp;g=...</code> URL synchronization.
+            </p>
+            <button type="button" id="try-pan-demo" class="btn btn-secondary">
+              Pan Camera &amp; Zoom In
+            </button>
+          </div>
+          <div class="try-card">
+            <div class="try-step">3. Add Branch Node &amp; Copy Shareable Snapshot Hash</div>
+            <p>
+              Append a connected branch card to the graph, verify it renders inside the Worker, and
+              copy the deterministic snapshot URL to clipboard.
+            </p>
+            <button type="button" id="try-branch-copy" class="btn btn-primary">
+              Add Branch &amp; Copy Hash URL
+            </button>
+          </div>
         </div>
       </section>
 
@@ -551,7 +273,7 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
                 <span>Deterministic Base64URL Hash State</span>
                 <span id="codec-ratio-badge" class="code-badge">URL-safe</span>
               </div>
-              <pre id="inspector-hash-pre" class="code-pre"></pre>
+              <pre id="inspector-hash-pre" class="code-pre" tabindex="0"></pre>
             </div>
           </details>
 
@@ -565,7 +287,7 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
                 <span>Worker Message &amp; Frustum Culling Metrics</span>
                 <span id="telemetry-thread-badge" class="code-badge">detecting</span>
               </div>
-              <pre id="inspector-telemetry-pre" class="code-pre"></pre>
+              <pre id="inspector-telemetry-pre" class="code-pre" tabindex="0"></pre>
             </div>
           </details>
 
@@ -579,9 +301,276 @@ self.postMessage({ type: "metrics", metrics });</code></pre>
                 <span>Live Snapshot JSON &amp; Observed Worker HTTP Headers</span>
                 <span id="http-status-badge" class="code-badge">HTTP 200</span>
               </div>
-              <pre id="inspector-graph-pre" class="code-pre"></pre>
+              <pre id="inspector-graph-pre" class="code-pre" tabindex="0"></pre>
             </div>
           </details>
+        </div>
+      </section>
+
+      <section aria-labelledby="diagram-heading" class="diagram-panel">
+        <div class="panel-header">
+          <h2 id="diagram-heading">Runtime Boundary Diagram</h2>
+          <span class="mono-tag">Main Thread ⇄ Web Worker ⇄ Edge Origin</span>
+        </div>
+        <div class="svg-wrap">
+          <svg
+            viewBox="0 0 960 220"
+            role="img"
+            aria-labelledby="svg-title svg-desc"
+            class="arch-svg"
+          >
+            <title id="svg-title">Spatial Canvas OS Runtime Architecture</title>
+            <desc id="svg-desc">
+              Four-stage pipeline: Pointer Events and history.replaceState on the main thread feed
+              pure spatial codec transforms in canvas-state.js, which transfers an OffscreenCanvas to
+              canvas-renderer.js in a Web Worker while Cloudflare Worker src/worker.ts serves /api/seed-graphs,
+              no-cache static headers, and frame-ancestors CSP without COEP require-corp.
+            </desc>
+
+            <defs>
+              <marker
+                id="arrow"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8" />
+              </marker>
+            </defs>
+
+            <rect x="16" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="16" y="26" width="212" height="28" rx="8" fill="#eff6ff" />
+            <text x="28" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#1d4ed8">
+              1. MAIN THREAD INPUT
+            </text>
+            <text x="28" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              Pointer Events + DOM
+            </text>
+            <text x="28" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              setPointerCapture()
+            </text>
+            <text x="28" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              touch-action: none
+            </text>
+            <text x="28" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              history.replaceState()
+            </text>
+            <text x="28" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
+              #cam=x,y,z&amp;g=Base64URL
+            </text>
+
+            <line x1="228" y1="110" x2="262" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+
+            <rect x="266" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="266" y="26" width="212" height="28" rx="8" fill="#f0fdfa" />
+            <text x="278" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#0f766e">
+              2. PURE SPATIAL CODEC
+            </text>
+            <text x="278" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              public/lib/canvas-state.js
+            </text>
+            <text x="278" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              screenToWorld / worldToScreen
+            </text>
+            <text x="278" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              hitTestNode(nodes, wx, wy)
+            </text>
+            <text x="278" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              computeVisibleViewportCount()
+            </text>
+            <text x="278" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
+              encodeStateToHash / decode
+            </text>
+
+            <line x1="478" y1="110" x2="512" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+
+            <rect x="516" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="516" y="26" width="212" height="28" rx="8" fill="#fef3c7" />
+            <text x="528" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#92400e">
+              3. OFFSCREEN WORKER
+            </text>
+            <text x="528" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              public/canvas-renderer.js
+            </text>
+            <text x="528" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              transferControlToOffscreen()
+            </text>
+            <text x="528" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              rAF coalesced scene draw
+            </text>
+            <text x="528" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              Frustum culling + 2D cards
+            </text>
+            <text x="528" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#92400e">
+              Fallback: main-thread 2D
+            </text>
+
+            <line x1="728" y1="110" x2="762" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+
+            <rect x="766" y="26" width="178" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
+            <rect x="766" y="26" width="178" height="28" rx="8" fill="#ecfdf5" />
+            <text x="778" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#166534">
+              4. EDGE WORKER
+            </text>
+            <text x="778" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
+              src/worker.ts
+            </text>
+            <text x="778" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              GET /api/seed-graphs
+            </text>
+            <text x="778" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              frame-ancestors aifoc.us
+            </text>
+            <text x="778" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
+              No COEP require-corp
+            </text>
+            <text x="778" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#166534">
+              Cache-Control: no-cache
+            </text>
+          </svg>
+        </div>
+      </section>
+
+      <section aria-labelledby="concept-heading">
+        <h2 id="concept-heading" class="section-label">Architecture Overview</h2>
+        <div class="concept-grid">
+          <article class="concept-card">
+            <h3>1. The Problem</h3>
+            <p>
+              Linear document feeds collapse parallel reading branches into vertical scroll history,
+              while browser canvas tools routinely trap state in server databases or block the main
+              UI thread during pointer pan and zoom redraws.
+            </p>
+          </article>
+          <article class="concept-card">
+            <h3>2. The Goal</h3>
+            <p>
+              Make every spatial workspace state a self-contained, shareable URL hash snapshot
+              (<code>#cam=x,y,z&amp;g=...</code>) with Worker-thread rasterization, a mirrored
+              semantic DOM index, and embeddable <code>frame-ancestors</code> headers.
+            </p>
+          </article>
+          <article class="concept-card">
+            <h3>3. How It Works</h3>
+            <p>
+              Pointer Events map screen coordinates into world space via <code>screenToWorld()</code>,
+              <code>computeVisibleViewportCount()</code> culls offscreen cards,
+              <code>canvas-renderer.js</code> paints inside a Web Worker, and
+              <code>history.replaceState()</code> keeps the Base64URL hash synchronized.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="developer-code" class="dev-blueprint" aria-label="How this is set up and developer code blueprint">
+        <div class="blueprint-header">
+          <span class="blueprint-eyebrow">How This Is Set Up</span>
+          <h2>What You Actually Write With This Pattern</h2>
+          <p class="blueprint-intro">Replacing linear append-only DOM chat logs and server workspace databases with a Worker-driven <code>OffscreenCanvas</code> 2D graph whose camera coordinates and branching nodes serialize deterministically into <code>#cam=</code> URL hashes.</p>
+          <div class="blueprint-files" aria-label="Real implementation source files">
+            <span class="blueprint-files-label">Real source files:</span>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/lib/canvas-state.js" target="_blank" rel="noopener noreferrer">public/lib/canvas-state.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/lib/syntax-highlight.js" target="_blank" rel="noopener noreferrer">public/lib/syntax-highlight.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/public/canvas-renderer.js" target="_blank" rel="noopener noreferrer">public/canvas-renderer.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spatial-canvas-os/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+          </div>
+        </div>
+        <div class="blueprint-compare">
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Linear append-only DOM list + backend DB persistence for every branch note
+const msgEl = document.createElement("article");
+msgEl.textContent = branchNote.summary;
+chatTranscriptEl.appendChild(msgEl);
+
+// Restoring or sharing branch state requires server IDs &amp; database round-trips:
+await fetch("/api/threads/" + threadId + "/nodes", {
+  method: "POST",
+  body: JSON.stringify({ parentId, x, y, summary: branchNote.summary }),
+});</code></pre>
+          </div>
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">import { createBranchNode, encodeStateToHash, decodeStateFromHash }
+  from "./lib/canvas-state.js";
+
+// Branch in client memory; serialize camera + graph directly into URL hash
+const next = createBranchNode({ nodes, edges, camera, parentNodeId: selectedId });
+const hash = encodeStateToHash({ camera, nodes: next.nodes, edges: next.edges });
+history.replaceState(null, "", hash); // #cam=0,10,0.86&amp;g=eyJub2RlcyI6...
+
+// Copied URL restores exact camera + node graph with zero backend state:
+const restored = decodeStateFromHash(window.location.hash);</code></pre>
+          </div>
+        </div>
+        <details class="blueprint-details blueprint-setup" open>
+          <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
+          <p class="blueprint-setup-note">End-to-end wiring from <code>public/index.html</code>, <code>public/lib/canvas-state.js</code>, <code>public/app.js</code>, and <code>public/canvas-renderer.js</code>: the page binds a <code>&lt;canvas&gt;</code> element, transfers presentation control to a Dedicated Module Worker via <code>transferControlToOffscreen()</code>, mirrors nodes in <code>#node-directory-list</code> for keyboard/screen-reader accessibility, and encodes camera and node-edge snapshots into <code>#cam=x,y,z&amp;g=...</code> URL fragments.</p>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;div class="canvas-stage" id="canvas-stage"&gt;
+  &lt;canvas id="spatial-canvas" tabindex="0" aria-label="Spatial hypermedia research canvas."&gt;&lt;/canvas&gt;
+&lt;/div&gt;
+&lt;ul id="node-directory-list" class="node-directory"&gt;&lt;/ul&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+
+// 2. Concrete Seed Graph Definition &amp; #cam= Hash Serializer (public/lib/canvas-state.js)
+export function encodeStateToHash({ camera, nodes, edges }) {
+  const normCamera = normalizeCamera(camera);
+  const payload = JSON.stringify({
+    nodes: nodes.map(normalizeNode).filter(Boolean),
+    edges: edges.map(normalizeEdge).filter(Boolean),
+  });
+  return `#cam=${normCamera.x},${normCamera.y},${normCamera.zoom}&amp;g=${base64UrlEncodeUtf8(payload)}`;
+}
+
+// 3. OffscreenCanvas Worker Wiring (public/app.js &amp; public/canvas-renderer.js)
+const offscreen = canvasEl.transferControlToOffscreen();
+const renderWorker = new Worker("/canvas-renderer.js", { type: "module" });
+renderWorker.postMessage({ type: "init", canvas: offscreen, width, height, dpr }, [offscreen]);
+renderWorker.postMessage({ type: "render", scene: { camera, nodes, edges, selectedId } });
+
+// Inside public/canvas-renderer.js:
+self.addEventListener("message", (event) =&gt; {
+  if (event.data?.type === "init") {
+    offscreenCanvas = event.data.canvas;
+    ctx = offscreenCanvas.getContext("2d", { alpha: false });
+  }
+  if (event.data?.type === "render") {
+    pendingScene = event.data.scene;
+    requestRender();
+  }
+});</code></pre>
+        </details>
+        <details class="blueprint-details">
+          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/canvas-renderer.js — off-main-thread 2D paint + frustum metrics
+const metrics = drawSpatialScene(ctx, { ...pendingScene, viewport });
+self.postMessage({ type: "metrics", metrics });
+
+// src/worker.ts — embeddable CSP + no-cache static headers (no COEP require-corp)
+headers.set("Cache-Control", "no-cache");
+headers.set("Content-Security-Policy", DOCUMENT_CSP); // permits https://aifoc.us frame-ancestors
+headers.delete("Cross-Origin-Embedder-Policy");
+headers.delete("X-Frame-Options");</code></pre>
+        </details>
+        <div class="blueprint-shifts">
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What disappears</span>
+            <p>Linear chat DOM lists that collapse branching structure, per-note server database writes, and main-thread 2D paint blocking during pointer pan and zoom.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What becomes explicit</span>
+            <p>World/screen transforms (<code>worldToScreen()</code>, <code>screenToWorld()</code>), frustum culling metrics, <code>transferControlToOffscreen()</code> Worker boundaries, and Base64URL <code>#cam=x,y,z&amp;g=...</code> URL snapshots.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Platform gaps remaining</span>
+            <p>URL fragment length caps constrain large graphs without compression or OPFS storage, <code>OffscreenCanvas</code> pixels expose no DOM semantics without a mirrored tree (<code>#node-directory-list</code>), and <code>transferControlToOffscreen()</code> permanently binds one canvas element to its worker.</p>
+          </div>
         </div>
       </section>
     </main>

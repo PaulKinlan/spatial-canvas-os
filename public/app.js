@@ -14,6 +14,10 @@ import {
   screenToWorld,
   zoomCameraAtScreenPoint,
 } from "./lib/canvas-state.js";
+import {
+  createHighlightedFragment,
+  highlightElement,
+} from "./lib/syntax-highlight.js";
 
 /**
  * Spatial Canvas OS browser controller.
@@ -32,6 +36,9 @@ const zoomInBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn
 const fitGraphBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-fit-graph"));
 const toggleRendererBtn = /** @type {HTMLButtonElement} */ (
   document.getElementById("btn-toggle-renderer")
+);
+const verifyRoundTripBtn = /** @type {HTMLButtonElement} */ (
+  document.getElementById("btn-verify-roundtrip")
 );
 const copyHashBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-copy-hash"));
 
@@ -183,13 +190,6 @@ function renderCapabilityBadges() {
   capabilityBarEl.replaceChildren(...nodes);
 }
 
-function createTokenSpan(className, text) {
-  const span = document.createElement("span");
-  span.className = className;
-  span.textContent = text;
-  return span;
-}
-
 function updateHashInspector(hash) {
   const rawJson = JSON.stringify({ nodes: appState.nodes, edges: appState.edges });
   const hashBytes = new TextEncoder().encode(hash).length;
@@ -198,11 +198,6 @@ function updateHashInspector(hash) {
 
   summaryHashMetaEl.textContent = `${hashBytes} bytes`;
   codecRatioBadgeEl.textContent = `JSON ${jsonBytes} B -> Hash ${hashBytes} B (${ratio}%)`;
-
-  const ampIdx = hash.indexOf("&g=");
-  const camSegment = ampIdx !== -1 ? hash.slice(0, ampIdx) : hash;
-  const gPrefix = ampIdx !== -1 ? "&g=" : "";
-  const gPayload = ampIdx !== -1 ? hash.slice(ampIdx + 3) : "";
 
   const previewDecoded = JSON.stringify(
     {
@@ -215,14 +210,16 @@ function updateHashInspector(hash) {
     2,
   );
 
-  inspectorHashPreEl.replaceChildren(
-    createTokenSpan("tok-muted", "// Deterministic URL fragment synced via history.replaceState()\n"),
-    createTokenSpan("tok-num", camSegment),
-    createTokenSpan("tok-key", gPrefix),
-    createTokenSpan("tok-str", gPayload),
-    createTokenSpan("tok-muted", "\n\n// Decoded header summary\n"),
-    document.createTextNode(previewDecoded),
+  const frag = document.createDocumentFragment();
+  frag.appendChild(
+    createHighlightedFragment(
+      document,
+      `// Deterministic URL fragment synced via history.replaceState()\n${hash}\n\n// Decoded header summary\n`,
+      "wire",
+    ),
   );
+  frag.appendChild(createHighlightedFragment(document, previewDecoded, "json"));
+  inspectorHashPreEl.replaceChildren(frag);
 }
 
 function updateTelemetryInspector() {
@@ -260,12 +257,17 @@ function updateTelemetryInspector() {
   const eventsText =
     appState.wireEvents.length > 0 ? appState.wireEvents.join("\n") : "(waiting for first frame)";
 
-  inspectorTelemetryPreEl.replaceChildren(
-    createTokenSpan("tok-muted", "// Live Worker boundary & frustum telemetry\n"),
-    document.createTextNode(JSON.stringify(telemetryBody, null, 2)),
-    createTokenSpan("tok-muted", "\n\n// Recent runtime wire frames\n"),
-    createTokenSpan("tok-str", eventsText),
+  const frag = document.createDocumentFragment();
+  frag.appendChild(
+    createHighlightedFragment(document, "// Live Worker boundary & frustum telemetry\n", "wire"),
   );
+  frag.appendChild(
+    createHighlightedFragment(document, JSON.stringify(telemetryBody, null, 2), "json"),
+  );
+  frag.appendChild(
+    createHighlightedFragment(document, `\n\n// Recent runtime wire frames\n${eventsText}`, "wire"),
+  );
+  inspectorTelemetryPreEl.replaceChildren(frag);
 }
 
 function updateGraphAndHttpInspector() {
@@ -300,12 +302,22 @@ function updateGraphAndHttpInspector() {
     2,
   );
 
-  inspectorGraphPreEl.replaceChildren(
-    createTokenSpan("tok-muted", "// Observed Edge Worker HTTP responses (no COEP require-corp)\n"),
-    createTokenSpan("tok-key", JSON.stringify(httpReport, null, 2)),
-    createTokenSpan("tok-muted", "\n\n// Active spatial graph JSON\n"),
-    document.createTextNode(graphJson),
+  const frag = document.createDocumentFragment();
+  frag.appendChild(
+    createHighlightedFragment(
+      document,
+      "// Observed Edge Worker HTTP responses (no COEP require-corp)\n",
+      "wire",
+    ),
   );
+  frag.appendChild(
+    createHighlightedFragment(document, JSON.stringify(httpReport, null, 2), "json"),
+  );
+  frag.appendChild(
+    createHighlightedFragment(document, "\n\n// Active spatial graph JSON\n", "wire"),
+  );
+  frag.appendChild(createHighlightedFragment(document, graphJson, "json"));
+  inspectorGraphPreEl.replaceChildren(frag);
 }
 
 function updateHud() {
@@ -888,6 +900,7 @@ async function probeWorkerEndpoints() {
     const docHeaders = {};
     for (const key of [
       "content-type",
+      "cache-control",
       "content-security-policy",
       "cross-origin-embedder-policy",
       "x-frame-options",
@@ -987,6 +1000,30 @@ function wireControls() {
     );
   });
 
+  verifyRoundTripBtn.addEventListener("click", () => {
+    const encoded = encodeStateToHash({
+      camera: appState.camera,
+      nodes: appState.nodes,
+      edges: appState.edges,
+    });
+    const decoded = decodeStateFromHash(encoded);
+    const reEncoded = decoded ? encodeStateToHash(decoded) : "";
+    const exactMatch = Boolean(decoded && reEncoded === encoded);
+    appendWireEvent(
+      "HASH_ROUNDTRIP",
+      exactMatch
+        ? `exact-match (${encoded.length} chars, ${decoded.nodes.length} nodes)`
+        : "mismatch",
+    );
+    updateHashInspector(encoded);
+    updateTelemetryInspector();
+    setStatus(
+      exactMatch
+        ? `Deterministic #cam= round-trip verified (${encoded.length} chars -> ${decoded.nodes.length} nodes, ${decoded.edges.length} edges, exact byte match).`
+        : "Hash round-trip verification failed.",
+    );
+  });
+
   copyHashBtn.addEventListener("click", () => {
     void copyShareableSnapshotUrl();
   });
@@ -1083,6 +1120,9 @@ function wireControls() {
 }
 
 function bootstrap() {
+  for (const codeEl of document.querySelectorAll(".blueprint-code code")) {
+    highlightElement(codeEl, codeEl.textContent || "", codeEl.dataset.lang || "js");
+  }
   renderCapabilityBadges();
   attachCanvasInputListeners(canvasEl);
   wireControls();

@@ -5,7 +5,7 @@ import {
   getSeedGraph,
 } from "../public/lib/canvas-state.js";
 
-const DOCUMENT_CSP = [
+export const DOCUMENT_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "worker-src 'self'",
@@ -19,19 +19,39 @@ const DOCUMENT_CSP = [
   "frame-ancestors 'self' https://aifoc.us https://*.aifoc.us http://localhost:* http://127.0.0.1:*",
 ].join("; ") + ";";
 
-function withSecurityHeaders(response: Response, isHtmlDocument: boolean): Response {
+function isNoCacheAssetPath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/index.html" ||
+    pathname === "/styles.css" ||
+    pathname === "/app.js" ||
+    pathname === "/canvas-renderer.js" ||
+    pathname.startsWith("/lib/")
+  );
+}
+
+function withSecurityHeaders(
+  response: Response,
+  pathname: string,
+  isHtmlDocument: boolean,
+  isHead: boolean,
+): Response {
   const headers = new Headers(response.headers);
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.delete("Cross-Origin-Embedder-Policy");
   headers.delete("X-Frame-Options");
 
+  if (isNoCacheAssetPath(pathname) || isHtmlDocument) {
+    headers.set("Cache-Control", "no-cache");
+  }
+
   if (isHtmlDocument) {
     headers.set("Content-Security-Policy", DOCUMENT_CSP);
     headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   }
 
-  return new Response(response.body, {
+  return new Response(isHead ? null : response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
@@ -102,14 +122,27 @@ export default {
         return apiResponse;
       }
 
-      const assetResponse = await env.ASSETS.fetch(request);
+      const assetRequest =
+        url.pathname === "/" || url.pathname === "/index.html"
+          ? new Request(new URL("/index.html", url.origin).toString(), {
+              method: request.method,
+              headers: request.headers,
+            })
+          : request;
+
+      const assetResponse = await env.ASSETS.fetch(assetRequest);
       const contentType = assetResponse.headers.get("Content-Type") ?? "";
       const isHtml =
         url.pathname === "/" ||
         url.pathname === "/index.html" ||
         contentType.includes("text/html");
 
-      return withSecurityHeaders(assetResponse, isHtml);
+      return withSecurityHeaders(
+        assetResponse,
+        url.pathname,
+        isHtml,
+        request.method === "HEAD",
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error";
       console.error(
