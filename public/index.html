@@ -62,26 +62,23 @@
         <p class="eyebrow">SPATIAL HYPERMEDIA WORKBENCH · OFFSCREENCANVAS + POINTER EVENTS</p>
         <h1>Spatial Canvas OS</h1>
         <p class="hero-summary">
-          <strong>Hypothesis:</strong> Mapping branching research graphs onto a URL-addressed
-          <code>#cam=x,y,z&amp;g=...</code> 2D canvas (<code>OffscreenCanvas</code> + frustum
-          culling) preserves parallel exploration context better than linear chat scrollback while
-          staying bookmarkable with zero backend database state.
+          A single scrolling chat or tab bar hides how parallel research branches relate to one another. This workbench lays connected notes out on an infinite 2D canvas rendered off the main thread with <a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" target="_blank" rel="noopener noreferrer">OffscreenCanvas</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events" target="_blank" rel="noopener noreferrer">Pointer Events</a>, packing your exact camera position and node graph into a bookmarkable <code>#cam=</code> URL hash compressed with <a href="https://developer.mozilla.org/en-US/docs/Web/API/CompressionStream" target="_blank" rel="noopener noreferrer"><code>CompressionStream</code></a>.
         </p>
       </section>
 
-      <section class="why-callout" aria-label="Problem statement, hypothesis signals, and starting steps">
+      <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
         <div class="why-callout-grid">
           <div class="why-callout-item">
-            <span class="why-label">Why this exists</span>
-            <p>Linear chat logs bury branching explorations and parallel comparisons under vertical scrollback, while server-backed whiteboards break URL shareability.</p>
+            <span class="why-label">Why this matters</span>
+            <p>Linear chat feeds force side-by-side comparisons and follow-up branches into one chronological scroll bar, while cloud whiteboards lock workspace state inside a private database where a plain link cannot recreate the view.</p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">Confirm vs. falsify</span>
-            <p><strong>Confirm:</strong> panning, zooming, and branching serialize deterministically into shareable <code>#cam=</code> URL hashes that restore identical state. <strong>Falsify:</strong> <code>&lt;canvas&gt;</code> degrades keyboard and screen-reader access unless paired with a synchronized DOM node tree (<code>#node-directory-list</code>).</p>
+            <span class="why-label">What this opens up</span>
+            <p>Zooming trail canvases that stay shareable like any web page: pan, branch cards, or import a <code>#trail=</code> reading path from <a href="https://hypermedia-islands-lab.kinlan-test.workers.dev" target="_blank" rel="noopener noreferrer">Hypermedia Islands Lab</a>, and the entire camera + graph snapshot lives inside the URL hash.</p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">What to try first</span>
-            <p>Drag cards or pan the canvas, click <strong>+ Add Research Card</strong> or <strong>Branch From Card</strong>, then click <strong>Verify Hash Round-Trip</strong> or <strong>Copy Snapshot URL</strong> to confirm deterministic state restoration.</p>
+            <span class="why-label">How the tests work</span>
+            <p>Drag cards or pan the canvas, click <strong>Spawn 300-Node Stress Graph</strong> and toggle <strong>40ms Main-Thread Jank</strong> to compare Worker vs. main-thread rendering, then click <strong>Verify Hash Round-Trip</strong> or <strong>Load Sample Trail</strong> to test URL persistence and the mirrored keyboard-accessible list.</p>
           </div>
         </div>
       </section>
@@ -96,10 +93,10 @@
       <section aria-labelledby="workbench-heading" class="workbench-panel">
         <div class="workbench-header">
           <div>
-            <h2 id="workbench-heading">Interactive Canvas Workbench</h2>
+            <h2 id="workbench-heading">Interactive Zooming Canvas</h2>
             <p class="muted-note">
-              Pointer drag pans canvas or moves hit-tested cards; wheel zooms under cursor; arrow
-              keys pan when canvas has keyboard focus.
+              Drag empty space to pan, drag any card to move it, scroll to zoom under the pointer,
+              or focus the canvas and use arrow keys—every move updates the shareable <code>#cam=</code> URL hash.
             </p>
           </div>
           <div class="capability-bar" id="capability-bar" aria-label="Browser runtime capabilities"></div>
@@ -255,33 +252,33 @@
       </section>
 
       <section aria-labelledby="try-heading" class="try-section">
-        <h2 id="try-heading" class="section-label">3 Quick Experiments</h2>
+        <h2 id="try-heading" class="section-label">3 Things To Try</h2>
         <div class="try-grid">
           <div class="try-card">
-            <div class="try-step">1. Switch Seed Graph</div>
+            <div class="try-step">1. Load a Different Research Map</div>
             <p>
-              Load the three hypermedia presets served by <code>/api/seed-graphs</code> and observe
-              camera framing, edges, and node layouts update immediately.
+              Cycle through three starter graphs fetched from <code>/api/seed-graphs</code> and
+              watch the camera framing, connecting lines, and accessible node list update together.
             </p>
             <button type="button" id="try-switch-preset" class="btn btn-secondary">
               Cycle Next Seed Graph
             </button>
           </div>
           <div class="try-card">
-            <div class="try-step">2. Pan/Drag Cards &amp; Watch #cam= Hash Update</div>
+            <div class="try-step">2. Pan &amp; Watch the URL Hash Follow</div>
             <p>
-              Drag empty canvas to pan, drag any card to reposition it, or trigger a sample camera
-              pan to inspect live <code>#cam=x,y,z&amp;g=...</code> URL synchronization.
+              Drag the canvas or click below to zoom in; check the <code>#cam=x,y,z&amp;g=...</code>
+              hash and raw vs. <code>deflate-raw</code> size budget update live in the inspector.
             </p>
             <button type="button" id="try-pan-demo" class="btn btn-secondary">
               Pan Camera &amp; Zoom In
             </button>
           </div>
           <div class="try-card">
-            <div class="try-step">3. Add Branch Node &amp; Copy Shareable Snapshot Hash</div>
+            <div class="try-step">3. Add a Branch &amp; Copy a Shareable Link</div>
             <p>
-              Append a connected branch card to the graph, verify it renders inside the Worker, and
-              copy the deterministic snapshot URL to clipboard.
+              Create a linked follow-up card and copy the snapshot URL—opening that link in a new
+              tab restores the exact camera view and graph without any server database.
             </p>
             <button type="button" id="try-branch-copy" class="btn btn-primary">
               Add Branch &amp; Copy Hash URL
@@ -292,8 +289,8 @@
 
       <section aria-labelledby="wire-heading" class="wire-section">
         <div class="panel-header">
-          <h2 id="wire-heading">Code &amp; HTTP Wire Inspector</h2>
-          <span class="mono-tag">Live Deterministic Codec · Offscreen Telemetry · Edge Headers</span>
+          <h2 id="wire-heading">URL Codec &amp; Render Telemetry Inspector</h2>
+          <span class="mono-tag">URL Byte Budget · Worker Frame Stats · HTTP Headers</span>
         </div>
 
         <div class="wire-accordions">
@@ -343,35 +340,35 @@
 
       <section aria-labelledby="diagram-heading" class="diagram-panel">
         <div class="panel-header">
-          <h2 id="diagram-heading">Runtime Boundary Diagram</h2>
-          <span class="mono-tag">Main Thread ⇄ Web Worker ⇄ Edge Origin</span>
+          <h2 id="diagram-heading">How Rendering &amp; URL State Split Across Threads</h2>
+          <span class="mono-tag">Main Thread ⇄ Render Worker ⇄ Edge Worker</span>
         </div>
         <figure class="diagram-card" aria-labelledby="arch-title">
           <div class="arch-head">
-            <span class="arch-kicker">Architecture</span>
+            <span class="arch-kicker">How It Works</span>
             <span id="arch-title" class="arch-heading">
-              OffscreenCanvas Worker rendering, spatial frustum culling &amp; URL hash state
+              Pointer input on the main thread, 2D drawing inside a Worker, state saved in the URL hash
             </span>
           </div>
 
           <div class="arch-origin-zone">
             <div class="arch-zone-label">
-              Inside Browser Origin · Main-thread input &amp; Worker-thread 2D rasterization
+              Inside Your Browser · Main-thread input &amp; background-thread canvas painting
             </div>
             <div class="arch-flow arch-flow-4">
               <section class="arch-node arch-node-client" aria-label="Main thread input">
                 <span class="arch-node-tag">1. Main Thread</span>
-                <h3 class="arch-node-title">Pointer Events + DOM <code class="arch-inline-file">public/app.js</code></h3>
+                <h3 class="arch-node-title">Pointer Input + Accessible List <code class="arch-inline-file">public/app.js</code></h3>
                 <code class="arch-code-pill">#cam=x,y,z&amp;g=Base64URL</code>
                 <ul class="arch-bullets">
-                  <li><code>setPointerCapture()</code> + <code>touch-action: none</code></li>
-                  <li>rAF-coalesced drag/wheel updates + debounced <code>history.replaceState()</code></li>
-                  <li>Mirrored keyboard-accessible <code>#node-directory-list</code></li>
+                  <li>Captures smooth drag/zoom with <code>setPointerCapture()</code></li>
+                  <li>Syncs URL hash via debounced <code>history.replaceState()</code></li>
+                  <li>Mirrors every canvas card in <code>#node-directory-list</code> for keyboards &amp; screen readers</li>
                 </ul>
               </section>
 
               <div class="arch-connector" aria-hidden="true">
-                <span class="arch-edge-label">Transforms</span>
+                <span class="arch-edge-label">Math &amp; Hash</span>
                 <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
                   <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
@@ -379,12 +376,12 @@
 
               <section class="arch-node arch-node-codec" aria-label="Pure spatial codec">
                 <span class="arch-node-tag">2. Pure Codec</span>
-                <h3 class="arch-node-title">Spatial Math &amp; Hash <code class="arch-inline-file">public/lib/canvas-state.js</code></h3>
+                <h3 class="arch-node-title">Camera Math &amp; URL Packing <code class="arch-inline-file">public/lib/canvas-state.js</code></h3>
                 <ul class="arch-bullets">
-                  <li><code>screenToWorld()</code> / <code>worldToScreen()</code> inverse transforms</li>
-                  <li><code>hitTestNode(nodes, wx, wy)</code> in reverse z-order</li>
-                  <li><code>computeViewportMetrics()</code> AABB frustum culling</li>
-                  <li><code>measureHashBudget()</code> raw vs <code>deflate-raw</code> + <code>#trail=</code> import</li>
+                  <li>Converts screen clicks to canvas coordinates (<code>screenToWorld()</code>)</li>
+                  <li>Finds top-most card under the cursor (<code>hitTestNode()</code>)</li>
+                  <li>Skips offscreen cards before drawing (frustum culling)</li>
+                  <li>Measures raw vs. <code>deflate-raw</code> URL byte budget &amp; imports <code>#trail=</code></li>
                 </ul>
               </section>
 
@@ -397,60 +394,59 @@
 
               <section class="arch-node arch-node-broker" aria-label="OffscreenCanvas worker">
                 <span class="arch-node-tag">3. Render Worker</span>
-                <h3 class="arch-node-title">OffscreenCanvas Worker <code class="arch-inline-file">public/canvas-renderer.js</code></h3>
+                <h3 class="arch-node-title">Background Canvas Painter <code class="arch-inline-file">public/canvas-renderer.js</code></h3>
                 <code class="arch-code-pill">transferControlToOffscreen()</code>
                 <ul class="arch-bullets">
-                  <li>rAF-coalesced scene draw using shared <code>canvas-draw.js</code></li>
-                  <li>Skips culled nodes and offscreen edges before 2D draw calls</li>
-                  <li>Reports <code>renderMs</code>, <code>visibleCount</code>, and <code>frameSeq</code></li>
+                  <li>Paints frames on a Web Worker so main-thread jank does not stall drawing</li>
+                  <li>Draws only cards visible inside the current viewport</li>
+                  <li>Reports frame time (<code>renderMs</code>) and visible card count back to the HUD</li>
                 </ul>
-                <p class="arch-footnote">Automatic fallback runs identical <code>drawSpatialScene()</code> on Main-Thread Canvas 2D.</p>
+                <p class="arch-footnote">Falls back automatically to main-thread Canvas 2D if a browser lacks OffscreenCanvas.</p>
               </section>
             </div>
           </div>
 
           <section class="arch-worker-bar" aria-label="Cloudflare Edge Worker">
             <div class="arch-worker-head">
-              <h3 class="arch-worker-title">4. Cloudflare Edge Worker <code class="arch-inline-file">src/worker.ts</code></h3>
-              <span class="arch-worker-badge">Network Edge</span>
+              <h3 class="arch-worker-title">4. Stateless Edge Server <code class="arch-inline-file">src/worker.ts</code></h3>
+              <span class="arch-worker-badge">Zero DB</span>
             </div>
             <p class="arch-worker-desc">
-              Serves static assets with <code>Cache-Control: no-cache</code>, stateless <code>GET /api/seed-graphs</code> and <code>GET /api/health</code>, and <code>frame-ancestors</code> CSP permitting <code>aifoc.us</code> embeds without <code>Cross-Origin-Embedder-Policy: require-corp</code>.
+              Serves static assets with <code>Cache-Control: no-cache</code> plus read-only starter presets at <code>GET /api/seed-graphs</code>; your edits and camera state never need a backend database.
             </p>
           </section>
 
           <figcaption>
-            Input capture, spatial coordinate transforms, frustum culling, and OffscreenCanvas rasterization execute inside the browser origin while the Edge Worker remains stateless.
+            Input handling, camera math, offscreen culling, and Worker painting all run in your browser while the server stays stateless.
           </figcaption>
         </figure>
       </section>
 
       <section aria-labelledby="concept-heading">
-        <h2 id="concept-heading" class="section-label">Architecture Overview</h2>
+        <h2 id="concept-heading" class="section-label">Why This Design Matters</h2>
         <div class="concept-grid">
           <article class="concept-card">
             <h3>1. The Problem</h3>
             <p>
-              Linear document feeds collapse parallel reading branches into vertical scroll history,
-              while browser canvas tools routinely trap state in server databases or block the main
-              UI thread during pointer pan and zoom redraws.
+              Single-column feeds flatten parallel comparisons into a long scroll bar, while most
+              online whiteboards store state in a server database and stutter when the main browser
+              thread is busy.
             </p>
           </article>
           <article class="concept-card">
             <h3>2. The Goal</h3>
             <p>
-              Make every spatial workspace state a self-contained, shareable URL hash snapshot
-              (<code>#cam=x,y,z&amp;g=...</code>) with Worker-thread rasterization, a mirrored
-              semantic DOM index, and embeddable <code>frame-ancestors</code> headers.
+              Keep every spatial workspace shareable as a plain URL hash
+              (<code>#cam=x,y,z&amp;g=...</code>), draw smoothly on a background Worker, and mirror
+              every card into standard HTML for keyboard and screen-reader users.
             </p>
           </article>
           <article class="concept-card">
-            <h3>3. How It Works</h3>
+            <h3>3. The Limits</h3>
             <p>
-              Pointer Events map screen coordinates into world space via <code>screenToWorld()</code>,
-              <code>computeVisibleViewportCount()</code> culls offscreen cards,
-              <code>canvas-renderer.js</code> paints inside a Web Worker, and
-              <code>history.replaceState()</code> keeps the Base64URL hash synchronized.
+              URL length caps eventually require compression (<code>deflate-raw</code>) or local
+              storage for huge graphs, and <code>&lt;canvas&gt;</code> alone has no built-in text
+              selection or accessibility without a mirrored DOM tree.
             </p>
           </article>
         </div>
@@ -564,6 +560,22 @@ headers.delete("X-Frame-Options");</code></pre>
           </div>
         </div>
       </section>
+
+      <details class="glossary-panel">
+        <summary>Key terms &amp; further reading</summary>
+        <dl class="glossary-list">
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" target="_blank" rel="noopener noreferrer">OffscreenCanvas &#8599;</a></dt>
+          <dd>A browser API that moves 2D canvas drawing onto a background Web Worker so heavy main-thread tasks do not freeze rendering.</dd>
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events" target="_blank" rel="noopener noreferrer">Pointer Events &#8599;</a></dt>
+          <dd>Unified mouse, touch, and pen input events (<code>setPointerCapture</code>) used here for smooth panning and card dragging.</dd>
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/CompressionStream" target="_blank" rel="noopener noreferrer">CompressionStream (deflate-raw) &#8599;</a></dt>
+          <dd>Built-in browser compression that shrinks JSON graph payloads before Base64URL-encoding them into the URL hash.</dd>
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/History/replaceState" target="_blank" rel="noopener noreferrer">URL Hash State (#cam= &amp; #trail=) &#8599;</a></dt>
+          <dd>Storing camera coordinates and graph data after <code>#</code> in the URL so workspaces stay bookmarkable and shareable without a backend.</dd>
+          <dt><a href="https://en.wikipedia.org/wiki/Viewing_frustum" target="_blank" rel="noopener noreferrer">Viewport (Frustum) Culling &#8599;</a></dt>
+          <dd>Skipping draw calls for cards outside the visible rectangle so panning stays fast even with 300 nodes loaded.</dd>
+        </dl>
+      </details>
     </main>
 
     <footer class="site-footer">
