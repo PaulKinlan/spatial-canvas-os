@@ -33,6 +33,17 @@ const JS_KEYWORDS = new Set([
   "while",
 ]);
 
+/**
+ * @typedef {import('./syntax-highlight.d.ts').TokenType} TokenType
+ * @typedef {import('./syntax-highlight.d.ts').HighlightToken} HighlightToken
+ * @typedef {import('./syntax-highlight.d.ts').HighlightLanguage} HighlightLanguage
+ */
+
+/**
+ * @param {HighlightToken[]} tokens
+ * @param {TokenType} type
+ * @param {string} value
+ */
 function pushToken(tokens, type, value) {
   if (!value) return;
   const last = tokens[tokens.length - 1];
@@ -43,6 +54,12 @@ function pushToken(tokens, type, value) {
   }
 }
 
+/**
+ * @param {string} src
+ * @param {number} start
+ * @param {string} quoteChar
+ * @returns {number}
+ */
 function readQuoted(src, start, quoteChar) {
   let i = start + 1;
   while (i < src.length) {
@@ -62,6 +79,11 @@ function readQuoted(src, start, quoteChar) {
   return src.length;
 }
 
+/**
+ * @param {string} src
+ * @param {number} start
+ * @returns {{ end: number, tokens: HighlightToken[] } | null}
+ */
 function tryTokenizeHtmlTag(src, start) {
   if (src[start] !== "<") return null;
   let i = start + 1;
@@ -73,6 +95,7 @@ function tryTokenizeHtmlTag(src, start) {
 
   if (start > 0 && /[A-Za-z0-9_$]/.test(src[start - 1])) return null;
 
+  /** @type {HighlightToken[]} */
   const out = [];
   out.push({ type: "tag", value: src.slice(start, i) });
 
@@ -129,7 +152,12 @@ function tryTokenizeHtmlTag(src, start) {
   return null;
 }
 
+/**
+ * @param {string} src
+ * @returns {HighlightToken[]}
+ */
 function tokenizeJsAndMarkup(src) {
+  /** @type {HighlightToken[]} */
   const tokens = [];
   let i = 0;
 
@@ -217,7 +245,12 @@ function tokenizeJsAndMarkup(src) {
   return tokens;
 }
 
+/**
+ * @param {string} src
+ * @returns {HighlightToken[]}
+ */
 function tokenizeJson(src) {
+  /** @type {HighlightToken[]} */
   const tokens = [];
   let i = 0;
 
@@ -276,6 +309,10 @@ function tokenizeJson(src) {
 const WIRE_INLINE_PATTERN =
   /(#cam=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?,\d+(?:\.\d+)?|&g=|\b(?:WORKER_READY|POST_TRANSFER|MAIN_2D_INIT|LOAD_PRESET|ADD_NODE|DELETE_NODE|POINTER_PAN|NODE_MOVE|DEMO_PAN|HYDRATE_HASH|CLIPBOARD_COPY|HASH_ROUNDTRIP|HTTP_PROBE|HTTP_PROBE_ERR|WORKER_ERROR|TRANSFER_FALLBACK|GET|HEAD|200|404|500)\b)/g;
 
+/**
+ * @param {string} text
+ * @returns {TokenType}
+ */
 function classifyWireMatch(text) {
   if (text.startsWith("#cam=")) return "num";
   if (text === "&g=") return "key";
@@ -285,6 +322,10 @@ function classifyWireMatch(text) {
   return "hdr";
 }
 
+/**
+ * @param {HighlightToken[]} tokens
+ * @param {string} line
+ */
 function tokenizeWireLine(tokens, line) {
   if (line.trimStart().startsWith("//")) {
     pushToken(tokens, "cm", line);
@@ -306,7 +347,12 @@ function tokenizeWireLine(tokens, line) {
   }
 }
 
+/**
+ * @param {string} src
+ * @returns {HighlightToken[]}
+ */
 function tokenizeWire(src) {
+  /** @type {HighlightToken[]} */
   const tokens = [];
   const lines = src.split("\n");
   for (let idx = 0; idx < lines.length; idx += 1) {
@@ -316,6 +362,10 @@ function tokenizeWire(src) {
   return tokens;
 }
 
+/**
+ * @param {string} source
+ * @returns {HighlightLanguage}
+ */
 export function detectLanguage(source) {
   const src = String(source ?? "");
   const trimmed = src.trim();
@@ -395,8 +445,8 @@ export function createHighlightedFragment(doc, sourceText, language = "auto") {
 /**
  * Highlight a <code> or <pre> element in place using DocumentFragment and text nodes only.
  * @param {HTMLElement | null} codeEl
- * @param {string} [sourceText]
- * @param {"auto" | "js" | "json" | "wire" | "plain"} [language]
+ * @param {string | null} [sourceText]
+ * @param {HighlightLanguage} [language]
  */
 export function highlightElement(codeEl, sourceText, language = "auto") {
   if (!codeEl) return;
@@ -404,10 +454,11 @@ export function highlightElement(codeEl, sourceText, language = "auto") {
     sourceText === undefined || sourceText === null
       ? codeEl.textContent ?? ""
       : String(sourceText);
-  const effectiveLang =
+  const effectiveLang = /** @type {HighlightLanguage} */ (
     language === "auto"
       ? codeEl.dataset?.lang || "auto"
-      : language;
+      : language
+  );
   const fragment = createHighlightedFragment(codeEl.ownerDocument, text, effectiveLang);
   codeEl.replaceChildren(fragment);
   if (codeEl.dataset) {

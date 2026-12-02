@@ -1,14 +1,18 @@
 import { drawSpatialScene } from "./lib/canvas-draw.js";
 import {
   GRAPH_PRESET_ORDER,
+  base64UrlEncodeUtf8,
   clampZoom,
   computeViewportMetrics,
   createBranchNode,
+  createStressGraph,
   decodeCameraFromHash,
+  decodeHypermediaTrail,
   decodeStateFromHash,
   encodeStateToHash,
   getSeedGraph,
   hitTestNode,
+  measureHashBudget,
   normalizeCamera,
   roundCoord,
   screenToWorld,
@@ -24,91 +28,144 @@ import {
  * All DOM nodes are constructed via document.createElement, createTextNode, and textContent.
  */
 
-const stageEl = /** @type {HTMLElement} */ (document.getElementById("canvas-stage"));
-let canvasEl = /** @type {HTMLCanvasElement} */ (document.getElementById("spatial-canvas"));
+/**
+ * @typedef {import('./lib/canvas-state.d.ts').CameraState} CameraState
+ * @typedef {import('./lib/canvas-state.d.ts').CanvasNode} CanvasNode
+ * @typedef {import('./lib/canvas-state.d.ts').CanvasEdge} CanvasEdge
+ * @typedef {import('./lib/canvas-state.d.ts').HashBudgetMetrics} HashBudgetMetrics
+ * @typedef {{
+ *   visibleCount: number,
+ *   culledCount: number,
+ *   totalCount: number,
+ *   edgesDrawn: number,
+ *   renderMs: number,
+ *   frameSeq: number,
+ *   thread: string
+ * }} FrameMetrics
+ */
 
-const presetSelectEl = /** @type {HTMLSelectElement} */ (document.getElementById("preset-select"));
-const resetSeedBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-reset-seed"));
-const addNodeBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-add-node"));
-const zoomOutBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-zoom-out"));
-const zoomResetBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-zoom-reset"));
-const zoomInBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-zoom-in"));
-const fitGraphBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-fit-graph"));
-const toggleRendererBtn = /** @type {HTMLButtonElement} */ (
-  document.getElementById("btn-toggle-renderer")
-);
-const verifyRoundTripBtn = /** @type {HTMLButtonElement} */ (
-  document.getElementById("btn-verify-roundtrip")
-);
-const copyHashBtn = /** @type {HTMLButtonElement} */ (document.getElementById("btn-copy-hash"));
+/**
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
+function requireEl(id) {
+  const el = document.getElementById(id);
+  if (!el) {
+    throw new Error(`Missing required element #${id}`);
+  }
+  return el;
+}
 
-const trySwitchBtn = /** @type {HTMLButtonElement} */ (document.getElementById("try-switch-preset"));
-const tryPanBtn = /** @type {HTMLButtonElement} */ (document.getElementById("try-pan-demo"));
-const tryBranchCopyBtn = /** @type {HTMLButtonElement} */ (
-  document.getElementById("try-branch-copy")
-);
+/**
+ * @template T
+ * @param {string} id
+ * @param {{ new(): T }} ctor
+ * @returns {T}
+ */
+function requireTypedEl(id, ctor) {
+  const el = /** @type {unknown} */ (requireEl(id));
+  if (!(el instanceof ctor)) {
+    throw new Error(`Element #${id} is not an instance of ${ctor.name}`);
+  }
+  return el;
+}
 
-const capabilityBarEl = /** @type {HTMLElement} */ (document.getElementById("capability-bar"));
-const statusBannerEl = /** @type {HTMLElement} */ (document.getElementById("status-banner"));
-const hudCameraEl = /** @type {HTMLElement} */ (document.getElementById("hud-camera"));
-const hudFrustumEl = /** @type {HTMLElement} */ (document.getElementById("hud-frustum"));
-const hudTimingEl = /** @type {HTMLElement} */ (document.getElementById("hud-timing"));
-const hudThreadEl = /** @type {HTMLElement} */ (document.getElementById("hud-thread"));
+const stageEl = requireEl("canvas-stage");
+let canvasEl = requireTypedEl("spatial-canvas", HTMLCanvasElement);
 
-const titleInputEl = /** @type {HTMLInputElement} */ (document.getElementById("node-title-input"));
-const kindSelectEl = /** @type {HTMLSelectElement} */ (document.getElementById("node-kind-select"));
-const coordsReadonlyEl = /** @type {HTMLInputElement} */ (
-  document.getElementById("node-coords-readonly")
-);
-const summaryInputEl = /** @type {HTMLTextAreaElement} */ (
-  document.getElementById("node-summary-input")
-);
-const branchSelectedBtn = /** @type {HTMLButtonElement} */ (
-  document.getElementById("btn-branch-selected")
-);
-const deleteSelectedBtn = /** @type {HTMLButtonElement} */ (
-  document.getElementById("btn-delete-selected")
-);
-const nodeCountPillEl = /** @type {HTMLElement} */ (document.getElementById("node-count-pill"));
-const nodeDirectoryListEl = /** @type {HTMLUListElement} */ (
-  document.getElementById("node-directory-list")
-);
+const presetSelectEl = requireTypedEl("preset-select", HTMLSelectElement);
+const resetSeedBtn = requireTypedEl("btn-reset-seed", HTMLButtonElement);
+const addNodeBtn = requireTypedEl("btn-add-node", HTMLButtonElement);
+const stress300Btn = requireTypedEl("btn-stress-300", HTMLButtonElement);
+const jankToggleBtn = requireTypedEl("btn-jank-toggle", HTMLButtonElement);
+const zoomOutBtn = requireTypedEl("btn-zoom-out", HTMLButtonElement);
+const zoomResetBtn = requireTypedEl("btn-zoom-reset", HTMLButtonElement);
+const zoomInBtn = requireTypedEl("btn-zoom-in", HTMLButtonElement);
+const fitGraphBtn = requireTypedEl("btn-fit-graph", HTMLButtonElement);
+const toggleRendererBtn = requireTypedEl("btn-toggle-renderer", HTMLButtonElement);
+const verifyRoundTripBtn = requireTypedEl("btn-verify-roundtrip", HTMLButtonElement);
+const copyHashBtn = requireTypedEl("btn-copy-hash", HTMLButtonElement);
 
-const summaryHashMetaEl = /** @type {HTMLElement} */ (document.getElementById("summary-hash-meta"));
-const codecRatioBadgeEl = /** @type {HTMLElement} */ (document.getElementById("codec-ratio-badge"));
-const inspectorHashPreEl = /** @type {HTMLPreElement} */ (
-  document.getElementById("inspector-hash-pre")
-);
+const trySwitchBtn = requireTypedEl("try-switch-preset", HTMLButtonElement);
+const tryPanBtn = requireTypedEl("try-pan-demo", HTMLButtonElement);
+const tryBranchCopyBtn = requireTypedEl("try-branch-copy", HTMLButtonElement);
 
-const summaryTelemetryMetaEl = /** @type {HTMLElement} */ (
-  document.getElementById("summary-telemetry-meta")
-);
-const telemetryThreadBadgeEl = /** @type {HTMLElement} */ (
-  document.getElementById("telemetry-thread-badge")
-);
-const inspectorTelemetryPreEl = /** @type {HTMLPreElement} */ (
-  document.getElementById("inspector-telemetry-pre")
-);
+const capabilityBarEl = requireEl("capability-bar");
+const statusBannerEl = requireEl("status-banner");
+const hudCameraEl = requireEl("hud-camera");
+const hudFrustumEl = requireEl("hud-frustum");
+const hudTimingEl = requireEl("hud-timing");
+const hudFpsEl = requireEl("hud-fps");
+const hudThreadEl = requireEl("hud-thread");
 
-const summaryGraphMetaEl = /** @type {HTMLElement} */ (
-  document.getElementById("summary-graph-meta")
-);
-const httpStatusBadgeEl = /** @type {HTMLElement} */ (
-  document.getElementById("http-status-badge")
-);
-const inspectorGraphPreEl = /** @type {HTMLPreElement} */ (
-  document.getElementById("inspector-graph-pre")
-);
+const titleInputEl = requireTypedEl("node-title-input", HTMLInputElement);
+const kindSelectEl = requireTypedEl("node-kind-select", HTMLSelectElement);
+const coordsReadonlyEl = requireTypedEl("node-coords-readonly", HTMLInputElement);
+const summaryInputEl = requireTypedEl("node-summary-input", HTMLTextAreaElement);
+const branchSelectedBtn = requireTypedEl("btn-branch-selected", HTMLButtonElement);
+const deleteSelectedBtn = requireTypedEl("btn-delete-selected", HTMLButtonElement);
+const nodeCountPillEl = requireEl("node-count-pill");
+const nodeDirectoryListEl = requireTypedEl("node-directory-list", HTMLUListElement);
+
+const trailImportFormEl = requireTypedEl("trail-import-form", HTMLFormElement);
+const trailImportInputEl = requireTypedEl("trail-import-input", HTMLInputElement);
+const sampleTrailBtn = requireTypedEl("btn-sample-trail", HTMLButtonElement);
+
+const summaryHashMetaEl = requireEl("summary-hash-meta");
+const codecRatioBadgeEl = requireEl("codec-ratio-badge");
+const inspectorHashPreEl = requireTypedEl("inspector-hash-pre", HTMLPreElement);
+
+const summaryTelemetryMetaEl = requireEl("summary-telemetry-meta");
+const telemetryThreadBadgeEl = requireEl("telemetry-thread-badge");
+const inspectorTelemetryPreEl = requireTypedEl("inspector-telemetry-pre", HTMLPreElement);
+
+const summaryGraphMetaEl = requireEl("summary-graph-meta");
+const httpStatusBadgeEl = requireEl("http-status-badge");
+const inspectorGraphPreEl = requireTypedEl("inspector-graph-pre", HTMLPreElement);
 
 const capabilities = {
   offscreenCanvas:
     typeof OffscreenCanvas === "function" &&
     typeof HTMLCanvasElement.prototype.transferControlToOffscreen === "function",
-  webgpu: typeof navigator !== "undefined" && "gpu" in navigator,
-  sharedArrayBuffer: typeof SharedArrayBuffer === "function",
-  crossOriginIsolated: globalThis.crossOriginIsolated === true,
+  worker: typeof Worker === "function",
+  canvas2d: typeof CanvasRenderingContext2D === "function",
+  pointerEvents: typeof PointerEvent === "function",
+  urlHash: typeof window.history?.replaceState === "function",
 };
 
+const darkModeQuery =
+  typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+/** @type {{
+ *   presetId: string,
+ *   camera: CameraState,
+ *   nodes: CanvasNode[],
+ *   edges: CanvasEdge[],
+ *   selectedId: string | null,
+ *   hoveredId: string | null,
+ *   darkMode: boolean,
+ *   viewport: { width: number, height: number, dpr: number },
+ *   rendererMode: "worker" | "main",
+ *   lastMetrics: FrameMetrics,
+ *   jankSimulation: boolean,
+ *   frameStats: {
+ *     fps: number,
+ *     avgFrameMs: number,
+ *     maxFrameMs: number,
+ *     jankFrames: number
+ *   },
+ *   hashBudget: HashBudgetMetrics | null,
+ *   wireEvents: string[],
+ *   httpProbe: {
+ *     documentStatus: number | null,
+ *     documentHeaders: Record<string, string>,
+ *     apiStatus: number | null,
+ *     apiHeaders: Record<string, string>,
+ *     apiPresetCount: number | null
+ *   }
+ * }} */
 const appState = {
   presetId: "hypermedia-threads",
   camera: { x: 0, y: 10, zoom: 0.86 },
@@ -116,8 +173,9 @@ const appState = {
   edges: [],
   selectedId: null,
   hoveredId: null,
+  darkMode: Boolean(darkModeQuery?.matches),
   viewport: { width: 800, height: 510, dpr: window.devicePixelRatio || 1 },
-  rendererMode: capabilities.offscreenCanvas ? "worker" : "main",
+  rendererMode: capabilities.offscreenCanvas && capabilities.worker ? "worker" : "main",
   lastMetrics: {
     visibleCount: 0,
     culledCount: 0,
@@ -125,8 +183,16 @@ const appState = {
     edgesDrawn: 0,
     renderMs: 0,
     frameSeq: 0,
-    thread: capabilities.offscreenCanvas ? "worker" : "main",
+    thread: capabilities.offscreenCanvas && capabilities.worker ? "worker" : "main",
   },
+  jankSimulation: false,
+  frameStats: {
+    fps: 0,
+    avgFrameMs: 0,
+    maxFrameMs: 0,
+    jankFrames: 0,
+  },
+  hashBudget: null,
   wireEvents: [],
   httpProbe: {
     documentStatus: null,
@@ -141,12 +207,24 @@ const appState = {
 let renderWorker = null;
 /** @type {CanvasRenderingContext2D | null} */
 let fallbackCtx = null;
-let mainRafScheduled = false;
-let hashSyncTimer = 0;
+let renderRafId = 0;
+let hashDebounceTimer = 0;
+let jankIntervalId = 0;
+let budgetMeasureSeq = 0;
 
+/** @type {{
+ *   mode: "none" | "pan" | "node",
+ *   pointerId: number | null,
+ *   startScreenX: number,
+ *   startScreenY: number,
+ *   startCameraX: number,
+ *   startCameraY: number,
+ *   startNodeX: number,
+ *   startNodeY: number
+ * }} */
 const dragState = {
-  mode: /** @type {"none" | "pan" | "node"} */ ("none"),
-  pointerId: /** @type {number | null} */ (null),
+  mode: "none",
+  pointerId: null,
   startScreenX: 0,
   startScreenY: 0,
   startCameraX: 0,
@@ -155,6 +233,54 @@ const dragState = {
   startNodeY: 0,
 };
 
+/**
+ * Configure iframe embed compact mode and ResizeObserver height bridge.
+ */
+function setupEmbedBridge() {
+  let isFramed = false;
+  try {
+    isFramed = window.self !== window.top;
+  } catch {
+    isFramed = true;
+  }
+  const embedParam = new URLSearchParams(window.location.search).get("embed") === "1";
+  if (embedParam || isFramed) {
+    document.documentElement.dataset.embed = "1";
+  }
+
+  let heightRaf = 0;
+  let lastPostedHeight = 0;
+  const emitHeight = () => {
+    heightRaf = 0;
+    const height = Math.ceil(document.documentElement.scrollHeight);
+    if (height <= 0 || height === lastPostedHeight) return;
+    lastPostedHeight = height;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "aifocus:lab-height", height }, "*");
+    }
+  };
+
+  const scheduleHeightPost = () => {
+    if (heightRaf) return;
+    heightRaf = window.requestAnimationFrame(emitHeight);
+  };
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(scheduleHeightPost);
+    ro.observe(document.documentElement);
+    if (document.body) {
+      ro.observe(document.body);
+    }
+  } else {
+    window.addEventListener("resize", scheduleHeightPost);
+  }
+  scheduleHeightPost();
+}
+
+/**
+ * @param {string} eventName
+ * @param {string} detail
+ */
 function appendWireEvent(eventName, detail) {
   const timestamp = new Date().toISOString().slice(11, 23);
   appState.wireEvents.unshift(`${timestamp}  ${eventName}  ${detail}`);
@@ -163,6 +289,9 @@ function appendWireEvent(eventName, detail) {
   }
 }
 
+/**
+ * @param {string} message
+ */
 function setStatus(message) {
   statusBannerEl.textContent = message;
 }
@@ -170,19 +299,17 @@ function setStatus(message) {
 function renderCapabilityBadges() {
   const items = [
     { label: "OffscreenCanvas", supported: capabilities.offscreenCanvas },
-    { label: "WebGPU", supported: capabilities.webgpu },
-    { label: "SharedArrayBuffer", supported: capabilities.sharedArrayBuffer },
-    { label: "crossOriginIsolated", supported: capabilities.crossOriginIsolated },
+    { label: "Worker", supported: capabilities.worker },
+    { label: "Canvas 2D", supported: capabilities.canvas2d },
+    { label: "Pointer Events", supported: capabilities.pointerEvents },
+    { label: "URL Hash", supported: capabilities.urlHash },
   ];
 
   const nodes = items.map((item) => {
     const badge = document.createElement("span");
     badge.className = "cap-badge";
     badge.dataset.supported = String(item.supported);
-    badge.title =
-      item.label === "crossOriginIsolated" || item.label === "SharedArrayBuffer"
-        ? "COOP/COEP require-corp headers are intentionally omitted so cross-origin aifoc.us iframe embeds remain permitted."
-        : `${item.label}: ${item.supported ? "supported" : "unavailable"}`;
+    badge.title = `${item.label}: ${item.supported ? "supported" : "unavailable"}`;
     badge.textContent = `${item.label}: ${item.supported ? "on" : "off"}`;
     return badge;
   });
@@ -190,14 +317,29 @@ function renderCapabilityBadges() {
   capabilityBarEl.replaceChildren(...nodes);
 }
 
+/**
+ * @param {string} hash
+ */
 function updateHashInspector(hash) {
   const rawJson = JSON.stringify({ nodes: appState.nodes, edges: appState.edges });
   const hashBytes = new TextEncoder().encode(hash).length;
   const jsonBytes = new TextEncoder().encode(rawJson).length;
-  const ratio = jsonBytes > 0 ? Math.round((hashBytes / jsonBytes) * 100) : 100;
+  const budget = appState.hashBudget;
 
-  summaryHashMetaEl.textContent = `${hashBytes} bytes`;
-  codecRatioBadgeEl.textContent = `JSON ${jsonBytes} B -> Hash ${hashBytes} B (${ratio}%)`;
+  summaryHashMetaEl.textContent = `${hashBytes} B raw${
+    budget && budget.compressedHashBytes !== null
+      ? ` · ${budget.compressedHashBytes} B deflate-raw`
+      : ""
+  }`;
+  codecRatioBadgeEl.textContent =
+    budget && budget.compressedHashBytes !== null
+      ? `Raw ${hashBytes} B -> deflate-raw ${budget.compressedHashBytes} B (-${budget.savingsPct}%)`
+      : `JSON ${jsonBytes} B -> Hash ${hashBytes} B`;
+
+  const previewHash =
+    hash.length > 600
+      ? `${hash.slice(0, 420)}... (${hash.length} chars total)`
+      : hash;
 
   const previewDecoded = JSON.stringify(
     {
@@ -205,6 +347,13 @@ function updateHashInspector(hash) {
       nodesCount: appState.nodes.length,
       edgesCount: appState.edges.length,
       selectedId: appState.selectedId,
+      hashBudget: budget ?? {
+        rawJsonBytes: jsonBytes,
+        rawHashBytes: hashBytes,
+        compressedHashBytes: null,
+        compressionSupported: typeof CompressionStream === "function",
+        urlSafeLimitBytes: 32000,
+      },
     },
     null,
     2,
@@ -214,12 +363,30 @@ function updateHashInspector(hash) {
   frag.appendChild(
     createHighlightedFragment(
       document,
-      `// Deterministic URL fragment synced via history.replaceState()\n${hash}\n\n// Decoded header summary\n`,
+      `// Deterministic URL fragment synced via history.replaceState()\n${previewHash}\n\n// Decoded header & CompressionStream("deflate-raw") budget\n`,
       "wire",
     ),
   );
   frag.appendChild(createHighlightedFragment(document, previewDecoded, "json"));
   inspectorHashPreEl.replaceChildren(frag);
+}
+
+/**
+ * Compute async CompressionStream("deflate-raw") budget metrics for the current snapshot.
+ * @param {string} currentHash
+ */
+function refreshHashBudgetAsync(currentHash) {
+  const seq = (budgetMeasureSeq += 1);
+  const snapshot = {
+    camera: { ...appState.camera },
+    nodes: appState.nodes,
+    edges: appState.edges,
+  };
+  void measureHashBudget(snapshot).then((budget) => {
+    if (seq !== budgetMeasureSeq) return;
+    appState.hashBudget = budget;
+    updateHashInspector(currentHash);
+  });
 }
 
 function updateTelemetryInspector() {
@@ -228,11 +395,13 @@ function updateTelemetryInspector() {
   const threadLabel =
     appState.rendererMode === "worker" ? "Worker (OffscreenCanvas)" : "Main Thread (2D Fallback)";
 
-  summaryTelemetryMetaEl.textContent = `visible ${metrics.visibleCount}/${metrics.totalCount} · ${m.renderMs.toFixed(2)}ms`;
+  summaryTelemetryMetaEl.textContent = `visible ${metrics.visibleCount}/${metrics.totalCount} · ${m.renderMs.toFixed(2)}ms · ${appState.frameStats.fps} fps`;
   telemetryThreadBadgeEl.textContent = threadLabel;
 
   const telemetryBody = {
     renderer: threadLabel,
+    jankSimulation40ms: appState.jankSimulation,
+    mainThreadFrameTelemetry: appState.frameStats,
     viewportPx: {
       width: appState.viewport.width,
       height: appState.viewport.height,
@@ -242,7 +411,7 @@ function updateTelemetryInspector() {
       visibleNodes: metrics.visibleCount,
       culledNodes: metrics.culledCount,
       totalNodes: metrics.totalCount,
-      visibleIds: metrics.visibleIds,
+      visibleIds: metrics.visibleIds.slice(0, 40),
       worldBounds: {
         minX: roundCoord(metrics.bounds.minX, 1),
         minY: roundCoord(metrics.bounds.minY, 1),
@@ -291,12 +460,16 @@ function updateGraphAndHttpInspector() {
     },
   };
 
+  const previewNodes = appState.nodes.slice(0, 30);
+  const previewEdges = appState.edges.slice(0, 30);
   const graphJson = JSON.stringify(
     {
       presetId: appState.presetId,
       camera: appState.camera,
-      nodes: appState.nodes,
-      edges: appState.edges,
+      totalNodes: appState.nodes.length,
+      totalEdges: appState.edges.length,
+      nodesPreview: previewNodes,
+      edgesPreview: previewEdges,
     },
     null,
     2,
@@ -325,6 +498,7 @@ function updateHud() {
   hudCameraEl.textContent = `cam(${roundCoord(appState.camera.x, 1)}, ${roundCoord(appState.camera.y, 1)}, ${roundCoord(appState.camera.zoom, 3)})`;
   hudFrustumEl.textContent = `visible ${m.visibleCount}/${m.totalCount} (culled ${m.culledCount})`;
   hudTimingEl.textContent = `${m.renderMs.toFixed(2)}ms`;
+  hudFpsEl.textContent = `${appState.frameStats.fps} fps · max ${appState.frameStats.maxFrameMs.toFixed(1)}ms · jank ${appState.frameStats.jankFrames}`;
   hudThreadEl.textContent =
     appState.rendererMode === "worker" ? "worker:offscreen" : "main:2d-fallback";
 }
@@ -334,7 +508,35 @@ function updateNodeDirectoryAndForm() {
   const metrics = computeViewportMetrics(appState.nodes, appState.camera, appState.viewport);
   const visibleSet = new Set(metrics.visibleIds);
 
-  const items = appState.nodes.map((node) => {
+  // For large stress graphs, show visible cards first plus selected card up to 80 items to keep DOM responsive
+  let displayNodes = appState.nodes;
+  if (appState.nodes.length > 80) {
+    /** @type {CanvasNode[]} */
+    const prioritized = [];
+    const seen = new Set();
+    const selectedNode = appState.nodes.find((n) => n.id === appState.selectedId);
+    if (selectedNode) {
+      prioritized.push(selectedNode);
+      seen.add(selectedNode.id);
+    }
+    for (const node of appState.nodes) {
+      if (prioritized.length >= 80) break;
+      if (visibleSet.has(node.id) && !seen.has(node.id)) {
+        prioritized.push(node);
+        seen.add(node.id);
+      }
+    }
+    for (const node of appState.nodes) {
+      if (prioritized.length >= 80) break;
+      if (!seen.has(node.id)) {
+        prioritized.push(node);
+        seen.add(node.id);
+      }
+    }
+    displayNodes = prioritized;
+  }
+
+  const items = displayNodes.map((node) => {
     const li = document.createElement("li");
     const btn = document.createElement("button");
     btn.type = "button";
@@ -360,14 +562,16 @@ function updateNodeDirectoryAndForm() {
     const visSpan = document.createElement("span");
     visSpan.className = "node-dir-meta";
     visSpan.textContent = visibleSet.has(node.id) ? "in-view" : "culled";
-    topRow.append(titleSpan, visSpan);
+    topRow.appendChild(titleSpan);
+    topRow.appendChild(visSpan);
 
     const metaRow = document.createElement("span");
     metaRow.className = "node-dir-meta";
     metaRow.textContent = `${node.kind} · (${Math.round(node.x)}, ${Math.round(node.y)})`;
 
-    btn.append(topRow, metaRow);
-    li.append(btn);
+    btn.appendChild(topRow);
+    btn.appendChild(metaRow);
+    li.appendChild(btn);
     return li;
   });
 
@@ -397,34 +601,38 @@ function updateNodeDirectoryAndForm() {
 }
 
 function syncUrlHashNow() {
-  if (hashSyncTimer) {
-    window.clearTimeout(hashSyncTimer);
-    hashSyncTimer = 0;
+  if (hashDebounceTimer) {
+    window.clearTimeout(hashDebounceTimer);
+    hashDebounceTimer = 0;
   }
   const hash = encodeStateToHash({
     camera: appState.camera,
     nodes: appState.nodes,
     edges: appState.edges,
   });
-  if (window.location.hash !== hash) {
+  // Only replace address bar hash when within practical browser URL budget (<= 32KB)
+  if (hash.length <= 32000 && window.location.hash !== hash) {
     history.replaceState(null, "", hash);
   }
   updateHashInspector(hash);
+  refreshHashBudgetAsync(hash);
   updateGraphAndHttpInspector();
 }
 
-function scheduleHashSync() {
-  const hash = encodeStateToHash({
-    camera: appState.camera,
-    nodes: appState.nodes,
-    edges: appState.edges,
-  });
-  updateHashInspector(hash);
-  if (hashSyncTimer) return;
-  hashSyncTimer = window.setTimeout(() => {
-    hashSyncTimer = 0;
+/**
+ * Debounce URL hash encoding, syntax highlighting, and DOM node directory updates
+ * so high-frequency pointermove and wheel events never block the main thread.
+ */
+function scheduleDebouncedSync() {
+  if (hashDebounceTimer) {
+    window.clearTimeout(hashDebounceTimer);
+  }
+  hashDebounceTimer = window.setTimeout(() => {
+    hashDebounceTimer = 0;
     syncUrlHashNow();
-  }, 60);
+    updateNodeDirectoryAndForm();
+    updateTelemetryInspector();
+  }, 120);
 }
 
 function buildScenePayload() {
@@ -434,23 +642,34 @@ function buildScenePayload() {
     edges: appState.edges.map((e) => ({ ...e })),
     selectedId: appState.selectedId,
     hoveredId: appState.hoveredId,
+    darkMode: appState.darkMode,
   };
 }
 
+/**
+ * Coalesce all scene render requests to at most one dispatch per animation frame.
+ */
 function scheduleSceneRender() {
-  const scene = buildScenePayload();
-  if (appState.rendererMode === "worker" && renderWorker) {
-    renderWorker.postMessage({ type: "render", scene });
-    return;
-  }
+  if (renderRafId) return;
+  renderRafId = window.requestAnimationFrame(() => {
+    renderRafId = 0;
+    const scene = buildScenePayload();
 
-  if (!fallbackCtx || mainRafScheduled) return;
-  mainRafScheduled = true;
-  window.requestAnimationFrame(() => {
-    mainRafScheduled = false;
+    if (dragState.mode === "node") {
+      const selected = appState.nodes.find((n) => n.id === appState.selectedId);
+      if (selected) {
+        coordsReadonlyEl.value = `x:${Math.round(selected.x)}, y:${Math.round(selected.y)}`;
+      }
+    }
+
+    if (appState.rendererMode === "worker" && renderWorker) {
+      renderWorker.postMessage({ type: "render", scene });
+      return;
+    }
+
     if (!fallbackCtx) return;
     const metrics = drawSpatialScene(fallbackCtx, {
-      ...buildScenePayload(),
+      ...scene,
       viewport: appState.viewport,
     });
     appState.lastMetrics = {
@@ -463,7 +682,6 @@ function scheduleSceneRender() {
       thread: "main",
     };
     updateHud();
-    updateTelemetryInspector();
   });
 }
 
@@ -490,7 +708,7 @@ function teardownRenderer() {
 }
 
 function updateToggleButtonLabel() {
-  if (!capabilities.offscreenCanvas) {
+  if (!capabilities.offscreenCanvas || !capabilities.worker) {
     toggleRendererBtn.textContent = "Renderer: Main 2D (Fallback)";
     toggleRendererBtn.disabled = true;
     return;
@@ -502,6 +720,10 @@ function updateToggleButtonLabel() {
       : "Renderer: Main 2D Fallback";
 }
 
+/**
+ * @param {"worker" | "main"} preferredMode
+ * @param {boolean} [reuseExistingCanvas=false]
+ */
 function initRenderer(preferredMode, reuseExistingCanvas = false) {
   teardownRenderer();
   if (!reuseExistingCanvas) {
@@ -514,7 +736,7 @@ function initRenderer(preferredMode, reuseExistingCanvas = false) {
   const dpr = window.devicePixelRatio || 1;
   appState.viewport = { width, height, dpr };
 
-  if (preferredMode === "worker" && capabilities.offscreenCanvas) {
+  if (preferredMode === "worker" && capabilities.offscreenCanvas && capabilities.worker) {
     try {
       const offscreen = canvasEl.transferControlToOffscreen();
       const worker = new Worker("/canvas-renderer.js", { type: "module" });
@@ -522,7 +744,7 @@ function initRenderer(preferredMode, reuseExistingCanvas = false) {
       appState.rendererMode = "worker";
 
       worker.addEventListener("message", (event) => {
-        const msg = event.data;
+        const msg = /** @type {Record<string, unknown> | null} */ (event.data);
         if (!msg || typeof msg.type !== "string") return;
 
         if (msg.type === "ready") {
@@ -538,10 +760,9 @@ function initRenderer(preferredMode, reuseExistingCanvas = false) {
           return;
         }
 
-        if (msg.type === "metrics") {
-          appState.lastMetrics = msg.metrics;
+        if (msg.type === "metrics" && msg.metrics && typeof msg.metrics === "object") {
+          appState.lastMetrics = /** @type {FrameMetrics} */ (msg.metrics);
           updateHud();
-          updateTelemetryInspector();
         }
       });
 
@@ -591,16 +812,18 @@ function resizeRenderer() {
     canvasEl.height = Math.round(height * dpr);
   }
   scheduleSceneRender();
-  updateNodeDirectoryAndForm();
-  updateTelemetryInspector();
+  scheduleDebouncedSync();
 }
 
+/**
+ * @param {string} presetId
+ */
 function loadSeedPreset(presetId) {
   const preset = getSeedGraph(presetId);
   appState.presetId = preset.id;
-  appState.camera = preset.camera;
-  appState.nodes = preset.nodes;
-  appState.edges = preset.edges;
+  appState.camera = { ...preset.camera };
+  appState.nodes = preset.nodes.map((n) => ({ ...n }));
+  appState.edges = preset.edges.map((e) => ({ ...e }));
   appState.selectedId = preset.nodes[0]?.id ?? null;
   presetSelectEl.value = preset.id;
   appendWireEvent("LOAD_PRESET", `${preset.id} (${preset.nodes.length} nodes)`);
@@ -609,6 +832,99 @@ function loadSeedPreset(presetId) {
   updateNodeDirectoryAndForm();
   updateTelemetryInspector();
   setStatus(`Loaded seed preset "${preset.label}" (${preset.nodes.length} nodes).`);
+}
+
+function loadStress300Graph() {
+  const graph = createStressGraph(300);
+  appState.presetId = graph.id;
+  appState.camera = { ...graph.camera };
+  appState.nodes = graph.nodes.map((n) => ({ ...n }));
+  appState.edges = graph.edges.map((e) => ({ ...e }));
+  appState.selectedId = graph.nodes[0]?.id ?? null;
+  appendWireEvent("LOAD_STRESS", `300 nodes / ${graph.edges.length} edges across 12 clusters`);
+  syncUrlHashNow();
+  scheduleSceneRender();
+  updateNodeDirectoryAndForm();
+  updateTelemetryInspector();
+  setStatus(
+    `Spawned 300-node stress graph across 12 clusters. Pan/zoom and toggle 40ms jank or Worker vs Main 2D to inspect culling & frame-time isolation.`,
+  );
+}
+
+/**
+ * Toggle a synthetic 40ms main-thread busy loop to demonstrate Worker OffscreenCanvas vs Main-Thread 2D behavior.
+ */
+function toggleMainThreadJank() {
+  appState.jankSimulation = !appState.jankSimulation;
+  jankToggleBtn.setAttribute("aria-pressed", String(appState.jankSimulation));
+  jankToggleBtn.textContent = appState.jankSimulation
+    ? "Simulate 40ms Main-Thread Jank: ON"
+    : "Simulate 40ms Main-Thread Jank: Off";
+
+  if (jankIntervalId) {
+    window.clearInterval(jankIntervalId);
+    jankIntervalId = 0;
+  }
+
+  if (appState.jankSimulation) {
+    appState.frameStats.jankFrames = 0;
+    appState.frameStats.maxFrameMs = 0;
+    jankIntervalId = window.setInterval(() => {
+      const stopAt = performance.now() + 40;
+      while (performance.now() < stopAt) {
+        // Intentional synchronous main-thread stall for frame-time contrast
+      }
+    }, 120);
+    appendWireEvent("JANK_SIM", "Enabled 40ms main-thread CPU stall every 120ms");
+    setStatus(
+      "Main-thread 40ms jank simulation active. Pan/zoom in Worker OffscreenCanvas vs Main 2D Fallback to observe frame times.",
+    );
+  } else {
+    appendWireEvent("JANK_SIM", "Disabled 40ms main-thread CPU stall");
+    setStatus("Main-thread 40ms jank simulation stopped.");
+  }
+  updateTelemetryInspector();
+}
+
+/**
+ * Continuous lightweight rAF telemetry monitor tracking main-thread frame deltas, FPS, and jank (>32ms).
+ */
+function startFrameTelemetryLoop() {
+  let lastTs = performance.now();
+  /** @type {number[]} */
+  const deltas = [];
+  let lastHudTick = lastTs;
+
+  /**
+   * @param {number} now
+   */
+  const tick = (now) => {
+    const dt = now - lastTs;
+    lastTs = now;
+    if (dt > 0 && dt < 2000) {
+      deltas.push(dt);
+      if (deltas.length > 30) deltas.shift();
+      if (dt > 32) {
+        appState.frameStats.jankFrames += 1;
+      }
+      if (dt > appState.frameStats.maxFrameMs) {
+        appState.frameStats.maxFrameMs = roundCoord(dt, 1);
+      }
+    }
+
+    if (now - lastHudTick >= 350 && deltas.length > 0) {
+      lastHudTick = now;
+      const sum = deltas.reduce((acc, v) => acc + v, 0);
+      const avg = sum / deltas.length;
+      appState.frameStats.avgFrameMs = roundCoord(avg, 1);
+      appState.frameStats.fps = Math.min(120, Math.max(1, Math.round(1000 / avg)));
+      updateHud();
+    }
+
+    window.requestAnimationFrame(tick);
+  };
+
+  window.requestAnimationFrame(tick);
 }
 
 function fitGraphToViewport() {
@@ -621,7 +937,7 @@ function fitGraphToViewport() {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
     maxX = Math.max(maxX, n.x + n.w);
-    maxY = Math.max(maxY, n.y + n.h);
+    maxY = Math.max(maxY, n.h + n.y);
   }
   const graphW = Math.max(200, maxX - minX);
   const graphH = Math.max(150, maxY - minY);
@@ -640,6 +956,9 @@ function fitGraphToViewport() {
   setStatus(`Fitted ${appState.nodes.length} nodes into viewport (zoom ${appState.camera.zoom}x).`);
 }
 
+/**
+ * @param {string} [titleOverride]
+ */
 function addResearchBranchNode(titleOverride) {
   const result = createBranchNode({
     nodes: appState.nodes,
@@ -661,8 +980,54 @@ function addResearchBranchNode(titleOverride) {
   scheduleSceneRender();
   updateNodeDirectoryAndForm();
   updateTelemetryInspector();
-  setStatus(`Added branch card "${result.node.title}" and updated #cam= URL snapshot.`);
+  setStatus(`Added branch card "${result.node.title}" (${result.node.id}) and updated #cam= URL snapshot.`);
   return result.node;
+}
+
+/**
+ * Import a hypermedia-islands-lab `#trail=` hash onto the spatial canvas.
+ * @param {string} rawInput
+ * @returns {boolean}
+ */
+function importHypermediaTrailHash(rawInput) {
+  const decoded = decodeHypermediaTrail(rawInput);
+  if (!decoded) {
+    setStatus("Invalid #trail= payload. Provide a #trail=<base64url> fragment from hypermedia-islands-lab.");
+    return false;
+  }
+  appState.presetId = "imported-trail";
+  appState.camera = decoded.camera;
+  appState.nodes = decoded.nodes;
+  appState.edges = decoded.edges;
+  appState.selectedId = decoded.nodes[0]?.id ?? null;
+  appendWireEvent("IMPORT_TRAIL", `Loaded ${decoded.stepCount} trail steps from #trail=`);
+  syncUrlHashNow();
+  scheduleSceneRender();
+  updateNodeDirectoryAndForm();
+  updateTelemetryInspector();
+  setStatus(`Imported ${decoded.stepCount} linked cards from #trail= hash onto the spatial canvas.`);
+  return true;
+}
+
+function buildSampleTrailHash() {
+  const sampleSteps = [
+    {
+      title: "Four-Direction Hypermedia",
+      url: "https://aifoc.us/hypermedia/",
+      note: "Bidirectional links and StretchText preserve parallel exploration context.",
+    },
+    {
+      title: "Web Islands & Capability Composition",
+      url: "https://aifoc.us/embedding/",
+      note: "Isolated iframes with typed MessageChannel contracts avoid ambient credential leaks.",
+    },
+    {
+      title: "Links, Transclusion & Crawler Incentives",
+      url: "https://aifoc.us/a-link-is-all-you-need/",
+      note: "Fragment citations (#:~:text=) retain publisher provenance.",
+    },
+  ];
+  return `#trail=${base64UrlEncodeUtf8(JSON.stringify(sampleSteps))}`;
 }
 
 async function copyShareableSnapshotUrl() {
@@ -681,6 +1046,9 @@ async function copyShareableSnapshotUrl() {
   setStatus(`Snapshot hash updated in address bar (${window.location.hash.length} chars).`);
 }
 
+/**
+ * @param {PointerEvent | WheelEvent} event
+ */
 function getCanvasPointerCoords(event) {
   const rect = canvasEl.getBoundingClientRect();
   return {
@@ -689,6 +1057,9 @@ function getCanvasPointerCoords(event) {
   };
 }
 
+/**
+ * @param {HTMLCanvasElement} targetCanvas
+ */
 function attachCanvasInputListeners(targetCanvas) {
   targetCanvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
@@ -736,7 +1107,7 @@ function attachCanvasInputListeners(targetCanvas) {
         zoom: appState.camera.zoom,
       });
       scheduleSceneRender();
-      scheduleHashSync();
+      scheduleDebouncedSync();
       return;
     }
 
@@ -747,9 +1118,8 @@ function attachCanvasInputListeners(targetCanvas) {
       if (target) {
         target.x = roundCoord(dragState.startNodeX + dx, 1);
         target.y = roundCoord(dragState.startNodeY + dy, 1);
-        coordsReadonlyEl.value = `x:${Math.round(target.x)}, y:${Math.round(target.y)}`;
         scheduleSceneRender();
-        scheduleHashSync();
+        scheduleDebouncedSync();
       }
       return;
     }
@@ -764,6 +1134,9 @@ function attachCanvasInputListeners(targetCanvas) {
     }
   });
 
+  /**
+   * @param {PointerEvent} event
+   */
   const endDrag = (event) => {
     if (dragState.pointerId !== event.pointerId) return;
     try {
@@ -816,8 +1189,7 @@ function attachCanvasInputListeners(targetCanvas) {
         appState.viewport,
       );
       scheduleSceneRender();
-      scheduleHashSync();
-      updateNodeDirectoryAndForm();
+      scheduleDebouncedSync();
     },
     { passive: false },
   );
@@ -852,9 +1224,8 @@ function attachCanvasInputListeners(targetCanvas) {
 
     if (handled) {
       event.preventDefault();
-      syncUrlHashNow();
       scheduleSceneRender();
-      updateNodeDirectoryAndForm();
+      scheduleDebouncedSync();
     }
   });
 }
@@ -874,12 +1245,26 @@ function hydrateFromHashOrSeed() {
     return;
   }
 
+  const trailDecoded = decodeHypermediaTrail(window.location.hash);
+  if (trailDecoded) {
+    appState.presetId = "imported-trail";
+    appState.camera = trailDecoded.camera;
+    appState.nodes = trailDecoded.nodes;
+    appState.edges = trailDecoded.edges;
+    appState.selectedId = trailDecoded.nodes[0]?.id ?? null;
+    appendWireEvent("IMPORT_TRAIL", `Hydrated ${trailDecoded.stepCount} trail cards from location.hash`);
+    syncUrlHashNow();
+    updateNodeDirectoryAndForm();
+    setStatus(`Hydrated ${trailDecoded.stepCount} linked cards from #trail= URL fragment.`);
+    return;
+  }
+
   const camOnly = decodeCameraFromHash(window.location.hash);
   const seed = getSeedGraph("hypermedia-threads");
   appState.presetId = seed.id;
-  appState.camera = camOnly ?? seed.camera;
-  appState.nodes = seed.nodes;
-  appState.edges = seed.edges;
+  appState.camera = camOnly ?? { ...seed.camera };
+  appState.nodes = seed.nodes.map((n) => ({ ...n }));
+  appState.edges = seed.edges.map((e) => ({ ...e }));
   appState.selectedId = seed.nodes[0]?.id ?? null;
   syncUrlHashNow();
   updateNodeDirectoryAndForm();
@@ -897,6 +1282,7 @@ async function probeWorkerEndpoints() {
       fetch("/api/seed-graphs"),
     ]);
 
+    /** @type {Record<string, string>} */
     const docHeaders = {};
     for (const key of [
       "content-type",
@@ -910,6 +1296,7 @@ async function probeWorkerEndpoints() {
       docHeaders[key] = val ?? "(not set)";
     }
 
+    /** @type {Record<string, string>} */
     const apiHeaders = {};
     for (const key of ["content-type", "cache-control", "access-control-allow-origin"]) {
       const val = apiRes.headers.get(key);
@@ -918,7 +1305,7 @@ async function probeWorkerEndpoints() {
 
     let apiPresetCount = null;
     if (apiRes.ok) {
-      const data = await apiRes.json();
+      const data = /** @type {{ presets?: unknown[] }} */ (await apiRes.json());
       apiPresetCount = Array.isArray(data?.presets) ? data.presets.length : null;
     }
 
@@ -951,6 +1338,14 @@ function wireControls() {
 
   addNodeBtn.addEventListener("click", () => {
     addResearchBranchNode();
+  });
+
+  stress300Btn.addEventListener("click", () => {
+    loadStress300Graph();
+  });
+
+  jankToggleBtn.addEventListener("click", () => {
+    toggleMainThreadJank();
   });
 
   zoomOutBtn.addEventListener("click", () => {
@@ -1011,14 +1406,15 @@ function wireControls() {
     const exactMatch = Boolean(decoded && reEncoded === encoded);
     appendWireEvent(
       "HASH_ROUNDTRIP",
-      exactMatch
+      exactMatch && decoded
         ? `exact-match (${encoded.length} chars, ${decoded.nodes.length} nodes)`
         : "mismatch",
     );
     updateHashInspector(encoded);
+    refreshHashBudgetAsync(encoded);
     updateTelemetryInspector();
     setStatus(
-      exactMatch
+      exactMatch && decoded
         ? `Deterministic #cam= round-trip verified (${encoded.length} chars -> ${decoded.nodes.length} nodes, ${decoded.edges.length} edges, exact byte match).`
         : "Hash round-trip verification failed.",
     );
@@ -1028,7 +1424,7 @@ function wireControls() {
     void copyShareableSnapshotUrl();
   });
 
-  // 3 Things To Try quick actions
+  // 3 Quick Experiments actions
   trySwitchBtn.addEventListener("click", () => {
     const currentIndex = GRAPH_PRESET_ORDER.indexOf(presetSelectEl.value);
     const nextPreset = GRAPH_PRESET_ORDER[(currentIndex + 1) % GRAPH_PRESET_ORDER.length];
@@ -1067,8 +1463,7 @@ function wireControls() {
     selected.kind = kindSelectEl.value;
     selected.summary = summaryInputEl.value.trim();
     scheduleSceneRender();
-    scheduleHashSync();
-    updateNodeDirectoryAndForm();
+    scheduleDebouncedSync();
   };
 
   titleInputEl.addEventListener("input", syncSelectedEdit);
@@ -1093,21 +1488,46 @@ function wireControls() {
     setStatus(`Deleted card "${removedId}" and cleaned connected edges.`);
   });
 
+  trailImportFormEl.addEventListener("submit", (event) => {
+    event.preventDefault();
+    importHypermediaTrailHash(trailImportInputEl.value);
+  });
+
+  sampleTrailBtn.addEventListener("click", () => {
+    const sampleHash = buildSampleTrailHash();
+    trailImportInputEl.value = sampleHash;
+    importHypermediaTrailHash(sampleHash);
+  });
+
   window.addEventListener("hashchange", () => {
     const decoded = decodeStateFromHash(window.location.hash);
-    if (!decoded) return;
-    appState.camera = decoded.camera;
-    appState.nodes = decoded.nodes;
-    appState.edges = decoded.edges;
-    if (!appState.nodes.some((n) => n.id === appState.selectedId)) {
-      appState.selectedId = appState.nodes[0]?.id ?? null;
+    if (decoded) {
+      appState.camera = decoded.camera;
+      appState.nodes = decoded.nodes;
+      appState.edges = decoded.edges;
+      if (!appState.nodes.some((n) => n.id === appState.selectedId)) {
+        appState.selectedId = appState.nodes[0]?.id ?? null;
+      }
+      updateHashInspector(window.location.hash);
+      refreshHashBudgetAsync(window.location.hash);
+      scheduleSceneRender();
+      updateNodeDirectoryAndForm();
+      updateTelemetryInspector();
+      updateGraphAndHttpInspector();
+      return;
     }
-    updateHashInspector(window.location.hash);
-    scheduleSceneRender();
-    updateNodeDirectoryAndForm();
-    updateTelemetryInspector();
-    updateGraphAndHttpInspector();
+
+    if (window.location.hash.includes("trail=")) {
+      importHypermediaTrailHash(window.location.hash);
+    }
   });
+
+  if (darkModeQuery) {
+    darkModeQuery.addEventListener("change", (event) => {
+      appState.darkMode = event.matches;
+      scheduleSceneRender();
+    });
+  }
 
   if (typeof ResizeObserver === "function") {
     const observer = new ResizeObserver(() => {
@@ -1120,14 +1540,20 @@ function wireControls() {
 }
 
 function bootstrap() {
-  for (const codeEl of document.querySelectorAll(".blueprint-code code")) {
-    highlightElement(codeEl, codeEl.textContent || "", codeEl.dataset.lang || "js");
+  setupEmbedBridge();
+  for (const el of document.querySelectorAll(".blueprint-code code")) {
+    const codeEl = /** @type {HTMLElement} */ (el);
+    const lang = /** @type {import('./lib/syntax-highlight.d.ts').HighlightLanguage} */ (
+      codeEl.dataset.lang || "js"
+    );
+    highlightElement(codeEl, codeEl.textContent || "", lang);
   }
   renderCapabilityBadges();
   attachCanvasInputListeners(canvasEl);
   wireControls();
   hydrateFromHashOrSeed();
-  initRenderer(capabilities.offscreenCanvas ? "worker" : "main", true);
+  initRenderer(capabilities.offscreenCanvas && capabilities.worker ? "worker" : "main", true);
+  startFrameTelemetryLoop();
   void probeWorkerEndpoints();
 }
 

@@ -4,18 +4,23 @@ import test from "node:test";
 import {
   GRAPH_PRESET_ORDER,
   SEED_GRAPHS,
+  base64UrlEncodeUtf8,
   computeViewportMetrics,
   computeVisibleViewportCount,
   createBranchNode,
+  createStressGraph,
   decodeCameraFromHash,
+  decodeHypermediaTrail,
   decodeStateFromHash,
   encodeStateToHash,
   getSeedGraph,
   hitTestNode,
+  measureHashBudget,
   screenToWorld,
   worldToScreen,
   zoomCameraAtScreenPoint,
 } from "../public/lib/canvas-state.js";
+import { drawSpatialScene } from "../public/lib/canvas-draw.js";
 
 test("SEED_GRAPHS defines all three hypermedia presets with valid nodes and edges", () => {
   assert.deepEqual(GRAPH_PRESET_ORDER, [
@@ -192,4 +197,152 @@ test("computeVisibleViewportCount accurately culls offscreen nodes", () => {
   assert.equal(computeVisibleViewportCount(nodes, zoomedPanCam, viewport), 2);
   const zoomedMetrics = computeViewportMetrics(nodes, zoomedPanCam, viewport);
   assert.deepEqual(zoomedMetrics.visibleIds, ["edge", "far-right"]);
+});
+
+test("createBranchNode never collides on branch-N IDs after add -> delete -> add", () => {
+  const base = getSeedGraph("hypermedia-threads");
+  const camera = { x: 0, y: 0, zoom: 1 };
+
+  // Add first branch -> branch-8 (since preset has 7 nodes)
+  const first = createBranchNode({
+    nodes: base.nodes,
+    edges: base.edges,
+    camera,
+    parentNodeId: "ht-root",
+  });
+  assert.equal(first.node.id, "branch-8");
+
+  // Delete an earlier non-branch node so total length drops back to 7
+  const afterDeleteNodes = first.nodes.filter((n) => n.id !== "ht-frustum");
+  const afterDeleteEdges = first.edges.filter(
+    (e) => e.from !== "ht-frustum" && e.to !== "ht-frustum",
+  );
+  assert.equal(afterDeleteNodes.length, 7);
+
+  // Adding another branch must NOT reuse branch-8
+  const second = createBranchNode({
+    nodes: afterDeleteNodes,
+    edges: afterDeleteEdges,
+    camera,
+    parentNodeId: "ht-root",
+  });
+  assert.notEqual(second.node.id, first.node.id);
+  assert.equal(second.node.id, "branch-9");
+
+  const uniqueIds = new Set(second.nodes.map((n) => n.id));
+  assert.equal(uniqueIds.size, second.nodes.length, "all node IDs must remain unique");
+});
+
+test("createStressGraph generates 300 unique clustered nodes with high frustum culling", () => {
+  const stress = createStressGraph(300);
+  assert.equal(stress.nodes.length, 300);
+  assert.ok(stress.edges.length >= 280);
+
+  const ids = new Set(stress.nodes.map((n) => n.id));
+  assert.equal(ids.size, 300, "all 300 stress nodes must have unique IDs");
+  for (const edge of stress.edges) {
+    assert.ok(ids.has(edge.from), `missing edge.from ${edge.from}`);
+    assert.ok(ids.has(edge.to), `missing edge.to ${edge.to}`);
+  }
+
+  const metrics = computeViewportMetrics(stress.nodes, stress.camera, { width: 800, height: 510 });
+  assert.equal(metrics.totalCount, 300);
+  assert.ok(metrics.visibleCount >= 1 && metrics.visibleCount <= 35, "only local cluster visible");
+  assert.ok(metrics.culledCount >= 265, `expected >= 265 culled nodes, got ${metrics.culledCount}`);
+});
+
+test("measureHashBudget measures CompressionStream deflate-raw byte savings", async () => {
+  const stress = createStressGraph(300);
+  const budget = await measureHashBudget({
+    camera: stress.camera,
+    nodes: stress.nodes,
+    edges: stress.edges,
+  });
+  assert.ok(budget.rawJsonBytes > 10000);
+  assert.ok(budget.rawHashBytes > budget.rawJsonBytes);
+  assert.equal(budget.urlSafeLimitBytes, 32000);
+  if (budget.compressionSupported) {
+    assert.ok(budget.compressedHashBytes !== null);
+    assert.ok(
+      budget.compressedHashBytes < budget.rawHashBytes,
+      "deflate-raw should shrink 300-node repetitive JSON",
+    );
+    assert.ok(budget.savingsPct > 40);
+  }
+});
+
+test("decodeHypermediaTrail imports hypermedia-islands-lab #trail= payloads into connected cards", () => {
+  const steps = [
+    { title: "Step One", url: "https://aifoc.us/hypermedia/", note: "Initial claim" },
+    { title: "Step Two", url: "https://aifoc.us/embedding/", note: "Island boundary" },
+    { title: "Step Three", url: "https://aifoc.us/super-apps/", note: "Composable origins" },
+  ];
+  const hash = `#trail=${base64UrlEncodeUtf8(JSON.stringify(steps))}`;
+  const decoded = decodeHypermediaTrail(hash);
+  assert.ok(decoded);
+  assert.equal(decoded.stepCount, 3);
+  assert.equal(decoded.nodes.length, 3);
+  assert.equal(decoded.edges.length, 2);
+  assert.equal(decoded.nodes[0].id, "trail-1");
+  assert.equal(decoded.nodes[0].title, "Step One");
+  assert.ok(decoded.nodes[0].summary.includes("https://aifoc.us/hypermedia/"));
+  assert.deepEqual(decoded.edges[0], { from: "trail-1", to: "trail-2", relation: "trail-next" });
+
+  assert.equal(decodeHypermediaTrail(""), null);
+  assert.equal(decodeHypermediaTrail("#cam=0,0,1"), null);
+  assert.equal(decodeHypermediaTrail("#trail=!!!bad!!!"), null);
+});
+
+test("drawSpatialScene culls offscreen nodes cleanly on a mock 2D context in light and dark modes", () => {
+  const calls = [];
+  const mockCtx = /** @type {any} */ ({
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    font: "",
+    textAlign: "left",
+    textBaseline: "top",
+    save() {},
+    restore() {},
+    setTransform() {},
+    setLineDash() {},
+    fillRect() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    bezierCurveTo() {},
+    closePath() {},
+    fill() {},
+    stroke() {},
+    fillText(text) {
+      calls.push(text);
+    },
+    measureText(text) {
+      return { width: String(text).length * 7 };
+    },
+  });
+
+  const stress = createStressGraph(300);
+  const lightMetrics = drawSpatialScene(mockCtx, {
+    camera: stress.camera,
+    nodes: stress.nodes,
+    edges: stress.edges,
+    viewport: { width: 800, height: 510, dpr: 1 },
+    selectedId: stress.nodes[0].id,
+    darkMode: false,
+  });
+  const darkMetrics = drawSpatialScene(mockCtx, {
+    camera: stress.camera,
+    nodes: stress.nodes,
+    edges: stress.edges,
+    viewport: { width: 800, height: 510, dpr: 1 },
+    selectedId: stress.nodes[0].id,
+    darkMode: true,
+  });
+
+  assert.equal(lightMetrics.totalCount, 300);
+  assert.equal(darkMetrics.visibleCount, lightMetrics.visibleCount);
+  assert.ok(lightMetrics.culledCount >= 265);
+  assert.ok(calls.length > 0);
 });

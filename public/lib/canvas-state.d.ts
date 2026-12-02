@@ -133,3 +133,19 @@ export function createBranchNode(input: {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
 };
+export interface HashBudgetMetrics {
+  rawJsonBytes: number;
+  rawHashBytes: number;
+  compressedHashBytes: number | null;
+  compressionSupported: boolean;
+  savingsPct: number;
+  urlSafeLimitBytes: number;
+  exceedsRawBudget: boolean;
+  exceedsCompressedBudget: boolean;
+}
+
+export function createStressGraph(nodeCount?: number): SeedGraph;
+export function measureHashBudget(state: CanvasSnapshot): Promise<HashBudgetMetrics>;
+export function decodeHypermediaTrail(
+  hashOrUrl: string,
+): (CanvasSnapshot & { stepCount: number }) | null;

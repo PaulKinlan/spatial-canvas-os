@@ -725,7 +725,23 @@ export function createBranchNode(input) {
       ? existingNodes.find((n) => n.id === input.parentNodeId) ?? null
       : null;
 
-  const index = existingNodes.length + 1;
+  const existingIds = new Set(existingNodes.map((n) => n.id));
+  let maxBranchNum = 0;
+  for (const existing of existingNodes) {
+    const match = /^branch-(\d+)$/.exec(existing.id);
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxBranchNum) {
+        maxBranchNum = parsed;
+      }
+    }
+  }
+
+  let index = Math.max(existingNodes.length, maxBranchNum) + 1;
+  while (existingIds.has(`branch-${index}`)) {
+    index += 1;
+  }
+
   const offsetStep = existingNodes.filter((n) => n.id.startsWith("branch-")).length;
   const x = parent
     ? roundCoord(parent.x + (offsetStep % 2 === 0 ? 290 : -40), 1)
@@ -763,5 +779,256 @@ export function createBranchNode(input) {
     edge,
     nodes: [...existingNodes, node],
     edges: edge ? [...existingEdges, edge] : [...existingEdges],
+  };
+}
+
+/**
+ * Deterministically generate a clustered spatial stress graph across a wide world
+ * so frustum culling and Worker OffscreenCanvas frame isolation can be measured.
+ * @param {number} [nodeCount=300]
+ * @returns {import('./canvas-state.d.ts').SeedGraph}
+ */
+export function createStressGraph(nodeCount = 300) {
+  const count = Math.max(12, Math.min(1000, Math.floor(Number(nodeCount) || 300)));
+  const kinds = ["hypermedia", "specification", "runtime", "protocol", "surface", "branch"];
+  const relations = ["cites", "derives", "routes-to", "bounds", "culls", "branches-to"];
+  const clusterCount = 12;
+  const clusterCols = 4;
+  const clusterSpacingX = 1650;
+  const clusterSpacingY = 1450;
+  const nodesPerCluster = Math.ceil(count / clusterCount);
+
+  /** @type {import('./canvas-state.d.ts').CanvasNode[]} */
+  const nodes = [];
+  /** @type {import('./canvas-state.d.ts').CanvasEdge[]} */
+  const edges = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const clusterIdx = Math.floor(i / nodesPerCluster);
+    const localIdx = i % nodesPerCluster;
+    const clusterCol = clusterIdx % clusterCols;
+    const clusterRow = Math.floor(clusterIdx / clusterCols);
+    const baseX = (clusterCol - 1.5) * clusterSpacingX;
+    const baseY = (clusterRow - 1) * clusterSpacingY;
+
+    const innerCols = 5;
+    const col = localIdx % innerCols;
+    const row = Math.floor(localIdx / innerCols);
+    const jitterX = ((i * 37) % 41) - 20;
+    const jitterY = ((i * 53) % 35) - 17;
+
+    const x = roundCoord(baseX + col * 290 + jitterX, 1);
+    const y = roundCoord(baseY + row * 175 + jitterY, 1);
+    const kind = kinds[i % kinds.length];
+
+    nodes.push({
+      id: `stress-${i + 1}`,
+      title: `Cluster ${clusterIdx + 1} · Card ${localIdx + 1}`,
+      kind,
+      x,
+      y,
+      w: 245,
+      h: 118,
+      summary: `Stress benchmark card #${i + 1} in cluster ${clusterIdx + 1} for AABB frustum culling.`,
+    });
+
+    if (localIdx > 0) {
+      const parentLocal = Math.floor((localIdx - 1) / 2);
+      const parentIdx = clusterIdx * nodesPerCluster + parentLocal;
+      if (parentIdx < i) {
+        edges.push({
+          from: `stress-${parentIdx + 1}`,
+          to: `stress-${i + 1}`,
+          relation: relations[i % relations.length],
+        });
+      }
+    } else if (clusterIdx > 0) {
+      const prevHubIdx = (clusterIdx - 1) * nodesPerCluster;
+      edges.push({
+        from: `stress-${prevHubIdx + 1}`,
+        to: `stress-${i + 1}`,
+        relation: "cross-cluster",
+      });
+    }
+  }
+
+  const anchor = nodes[0];
+  return {
+    id: `stress-${count}`,
+    label: `${count}-Node Stress Graph`,
+    description:
+      "Clustered multi-thousand-pixel benchmark graph exercising AABB viewport culling and Worker OffscreenCanvas frame isolation.",
+    camera: {
+      x: roundCoord(anchor.x + 360, 1),
+      y: roundCoord(anchor.y + 220, 1),
+      zoom: 0.85,
+    },
+    nodes,
+    edges,
+  };
+}
+
+/**
+ * Encode raw Uint8Array bytes into unpadded Base64URL.
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+function base64UrlEncodeBytes(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+/**
+ * Measure raw vs CompressionStream("deflate-raw") URL hash byte budgets for a snapshot.
+ * Falls back cleanly when CompressionStream is unavailable.
+ * @param {import('./canvas-state.d.ts').CanvasSnapshot} state
+ * @returns {Promise<import('./canvas-state.d.ts').HashBudgetMetrics>}
+ */
+export async function measureHashBudget(state) {
+  const normCamera = normalizeCamera(state.camera);
+  const rawHash = encodeStateToHash(state);
+  const encoder = new TextEncoder();
+  const payload = JSON.stringify({
+    nodes: (Array.isArray(state.nodes) ? state.nodes : [])
+      .map(normalizeNode)
+      .filter(/** @returns {n is import('./canvas-state.d.ts').CanvasNode} */ (n) => n !== null),
+    edges: (Array.isArray(state.edges) ? state.edges : [])
+      .map(normalizeEdge)
+      .filter(/** @returns {e is import('./canvas-state.d.ts').CanvasEdge} */ (e) => e !== null),
+  });
+  const payloadBytes = encoder.encode(payload);
+  const rawJsonBytes = payloadBytes.length;
+  const rawHashBytes = encoder.encode(rawHash).length;
+  const urlSafeLimitBytes = 32000;
+
+  if (typeof CompressionStream !== "function") {
+    return {
+      rawJsonBytes,
+      rawHashBytes,
+      compressedHashBytes: null,
+      compressionSupported: false,
+      savingsPct: 0,
+      urlSafeLimitBytes,
+      exceedsRawBudget: rawHashBytes > urlSafeLimitBytes,
+      exceedsCompressedBudget: rawHashBytes > urlSafeLimitBytes,
+    };
+  }
+
+  try {
+    const cs = new CompressionStream("deflate-raw");
+    const writer = cs.writable.getWriter();
+    await writer.write(payloadBytes);
+    await writer.close();
+    const compressedBuffer = await new Response(cs.readable).arrayBuffer();
+    const compressedB64 = base64UrlEncodeBytes(new Uint8Array(compressedBuffer));
+    const compressedHash = `#cam=${normCamera.x},${normCamera.y},${normCamera.zoom}&gz=${compressedB64}`;
+    const compressedHashBytes = encoder.encode(compressedHash).length;
+    const savingsPct =
+      rawHashBytes > 0
+        ? Math.max(0, Math.round(((rawHashBytes - compressedHashBytes) / rawHashBytes) * 100))
+        : 0;
+    return {
+      rawJsonBytes,
+      rawHashBytes,
+      compressedHashBytes,
+      compressionSupported: true,
+      savingsPct,
+      urlSafeLimitBytes,
+      exceedsRawBudget: rawHashBytes > urlSafeLimitBytes,
+      exceedsCompressedBudget: compressedHashBytes > urlSafeLimitBytes,
+    };
+  } catch {
+    return {
+      rawJsonBytes,
+      rawHashBytes,
+      compressedHashBytes: null,
+      compressionSupported: false,
+      savingsPct: 0,
+      urlSafeLimitBytes,
+      exceedsRawBudget: rawHashBytes > urlSafeLimitBytes,
+      exceedsCompressedBudget: rawHashBytes > urlSafeLimitBytes,
+    };
+  }
+}
+
+/**
+ * Decode a `#trail=<base64url>` hash (compatible with hypermedia-islands-lab)
+ * into a spatial canvas snapshot with linked cards.
+ * @param {string} hashOrUrl
+ * @returns {(import('./canvas-state.d.ts').CanvasSnapshot & { stepCount: number }) | null}
+ */
+export function decodeHypermediaTrail(hashOrUrl) {
+  if (typeof hashOrUrl !== "string" || hashOrUrl.length === 0) return null;
+  const idx = hashOrUrl.indexOf("trail=");
+  if (idx === -1) return null;
+  const payload = hashOrUrl.slice(idx + "trail=".length).split("&")[0].trim();
+  if (!payload) return null;
+
+  const decodedText = base64UrlDecodeUtf8(payload);
+  if (!decodedText) return null;
+
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(decodedText);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+
+  const rawSteps = parsed
+    .filter((item) => Boolean(item) && typeof item === "object")
+    .slice(0, 20);
+  if (rawSteps.length === 0) return null;
+
+  /** @type {import('./canvas-state.d.ts').CanvasNode[]} */
+  const nodes = [];
+  /** @type {import('./canvas-state.d.ts').CanvasEdge[]} */
+  const edges = [];
+
+  for (let i = 0; i < rawSteps.length; i += 1) {
+    const item = /** @type {Record<string, unknown>} */ (rawSteps[i]);
+    const title = String(item.title ?? "").trim() || `Trail Step ${i + 1}`;
+    const url = String(item.url ?? "").trim();
+    const note = String(item.note ?? "").trim();
+    const summaryParts = [];
+    if (note) summaryParts.push(note);
+    if (url) summaryParts.push(url);
+
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    nodes.push({
+      id: `trail-${i + 1}`,
+      title: title.slice(0, 64),
+      kind: i === 0 ? "hypermedia" : "branch",
+      x: roundCoord(-380 + col * 305, 1),
+      y: roundCoord(-160 + row * 190, 1),
+      w: 265,
+      h: 128,
+      summary: (summaryParts.join(" · ") || "Imported hypermedia trail step.").slice(0, 220),
+    });
+
+    if (i > 0) {
+      edges.push({
+        from: `trail-${i}`,
+        to: `trail-${i + 1}`,
+        relation: "trail-next",
+      });
+    }
+  }
+
+  return {
+    camera: normalizeCamera({
+      x: nodes[0].x + 260,
+      y: nodes[0].y + 90,
+      zoom: 0.86,
+    }),
+    nodes,
+    edges,
+    stepCount: nodes.length,
   };
 }

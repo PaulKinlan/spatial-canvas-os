@@ -1,14 +1,23 @@
 import { drawSpatialScene } from "./lib/canvas-draw.js";
 
+/**
+ * @typedef {Omit<import('./lib/canvas-draw.d.ts').DrawSceneInput, 'viewport'>} PendingScenePayload
+ */
+
 /** @type {OffscreenCanvas | null} */
 let offscreenCanvas = null;
 /** @type {OffscreenCanvasRenderingContext2D | null} */
 let ctx = null;
 let viewport = { width: 800, height: 500, dpr: 1 };
+/** @type {PendingScenePayload | null} */
 let pendingScene = null;
 let rafScheduled = false;
 let frameSeq = 0;
 
+/**
+ * @param {() => void} callback
+ * @returns {number}
+ */
 function scheduleFrame(callback) {
   if (typeof self.requestAnimationFrame === "function") {
     return self.requestAnimationFrame(callback);
@@ -48,6 +57,11 @@ function requestRender() {
   scheduleFrame(flushRender);
 }
 
+/**
+ * @param {number} width
+ * @param {number} height
+ * @param {number} dpr
+ */
 function applySize(width, height, dpr) {
   const safeWidth = Math.max(1, Math.round(width));
   const safeHeight = Math.max(1, Math.round(height));
@@ -61,12 +75,12 @@ function applySize(width, height, dpr) {
 }
 
 self.addEventListener("message", (event) => {
-  const data = event.data;
+  const data = /** @type {Record<string, unknown> | null} */ (event.data);
   if (!data || typeof data.type !== "string") return;
 
   if (data.type === "init") {
-    offscreenCanvas = data.canvas;
-    applySize(data.width, data.height, data.dpr);
+    offscreenCanvas = /** @type {OffscreenCanvas} */ (data.canvas);
+    applySize(Number(data.width), Number(data.height), Number(data.dpr));
     ctx = offscreenCanvas.getContext("2d", { alpha: false });
     self.postMessage({
       type: "ready",
@@ -80,7 +94,7 @@ self.addEventListener("message", (event) => {
   }
 
   if (data.type === "resize") {
-    applySize(data.width, data.height, data.dpr);
+    applySize(Number(data.width), Number(data.height), Number(data.dpr));
     if (pendingScene) {
       requestRender();
     }
@@ -88,7 +102,7 @@ self.addEventListener("message", (event) => {
   }
 
   if (data.type === "render") {
-    pendingScene = data.scene;
+    pendingScene = /** @type {PendingScenePayload} */ (data.scene);
     requestRender();
   }
 });

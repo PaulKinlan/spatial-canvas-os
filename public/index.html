@@ -118,6 +118,17 @@
 
           <div class="toolbar-group">
             <button type="button" id="btn-add-node" class="btn btn-primary">+ Add Research Card</button>
+            <button type="button" id="btn-stress-300" class="btn btn-secondary">
+              Spawn 300-Node Stress Graph
+            </button>
+            <button
+              type="button"
+              id="btn-jank-toggle"
+              class="btn btn-secondary"
+              aria-pressed="false"
+            >
+              Simulate 40ms Main-Thread Jank: Off
+            </button>
             <button type="button" id="btn-zoom-out" class="btn btn-secondary" aria-label="Zoom out">
               -
             </button>
@@ -163,6 +174,8 @@
                 <span id="hud-frustum">visible 0/0</span>
                 <span aria-hidden="true">·</span>
                 <span id="hud-timing">0.00ms</span>
+                <span aria-hidden="true">·</span>
+                <span id="hud-fps">0 fps · jank 0</span>
                 <span aria-hidden="true">·</span>
                 <span id="hud-thread">init</span>
               </div>
@@ -215,6 +228,27 @@
                 <span id="node-count-pill" class="mono-tag">0 nodes</span>
               </div>
               <ul id="node-directory-list" class="node-directory"></ul>
+            </div>
+
+            <div class="aside-block">
+              <h3 class="aside-title">Import <code>#trail=</code> From Hypermedia Lab</h3>
+              <form id="trail-import-form" class="trail-import-form">
+                <label for="trail-import-input" class="visually-hidden">Paste #trail= hash or URL</label>
+                <input
+                  id="trail-import-input"
+                  type="text"
+                  placeholder="Paste #trail=... hash or click Load Sample"
+                  aria-label="Paste #trail= hash or URL from hypermedia-islands-lab"
+                />
+                <div class="form-actions">
+                  <button type="submit" id="btn-import-trail" class="btn btn-secondary">
+                    Import #trail=
+                  </button>
+                  <button type="button" id="btn-sample-trail" class="btn btn-secondary">
+                    Load Sample Trail
+                  </button>
+                </div>
+              </form>
             </div>
           </aside>
         </div>
@@ -312,126 +346,83 @@
           <h2 id="diagram-heading">Runtime Boundary Diagram</h2>
           <span class="mono-tag">Main Thread ⇄ Web Worker ⇄ Edge Origin</span>
         </div>
-        <div class="svg-wrap">
-          <svg
-            viewBox="0 0 960 220"
-            role="img"
-            aria-labelledby="svg-title svg-desc"
-            class="arch-svg"
-          >
-            <title id="svg-title">Spatial Canvas OS Runtime Architecture</title>
-            <desc id="svg-desc">
-              Four-stage pipeline: Pointer Events and history.replaceState on the main thread feed
-              pure spatial codec transforms in canvas-state.js, which transfers an OffscreenCanvas to
-              canvas-renderer.js in a Web Worker while Cloudflare Worker src/worker.ts serves /api/seed-graphs,
-              no-cache static headers, and frame-ancestors CSP without COEP require-corp.
-            </desc>
+        <figure class="diagram-card" aria-labelledby="arch-title">
+          <div class="arch-head">
+            <span class="arch-kicker">Architecture</span>
+            <span id="arch-title" class="arch-heading">
+              OffscreenCanvas Worker rendering, spatial frustum culling &amp; URL hash state
+            </span>
+          </div>
 
-            <defs>
-              <marker
-                id="arrow"
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8" />
-              </marker>
-            </defs>
+          <div class="arch-origin-zone">
+            <div class="arch-zone-label">
+              Inside Browser Origin · Main-thread input &amp; Worker-thread 2D rasterization
+            </div>
+            <div class="arch-flow arch-flow-4">
+              <section class="arch-node arch-node-client" aria-label="Main thread input">
+                <span class="arch-node-tag">1. Main Thread</span>
+                <h3 class="arch-node-title">Pointer Events + DOM <code class="arch-inline-file">public/app.js</code></h3>
+                <code class="arch-code-pill">#cam=x,y,z&amp;g=Base64URL</code>
+                <ul class="arch-bullets">
+                  <li><code>setPointerCapture()</code> + <code>touch-action: none</code></li>
+                  <li>rAF-coalesced drag/wheel updates + debounced <code>history.replaceState()</code></li>
+                  <li>Mirrored keyboard-accessible <code>#node-directory-list</code></li>
+                </ul>
+              </section>
 
-            <rect x="16" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="16" y="26" width="212" height="28" rx="8" fill="#eff6ff" />
-            <text x="28" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#1d4ed8">
-              1. MAIN THREAD INPUT
-            </text>
-            <text x="28" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              Pointer Events + DOM
-            </text>
-            <text x="28" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              setPointerCapture()
-            </text>
-            <text x="28" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              touch-action: none
-            </text>
-            <text x="28" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              history.replaceState()
-            </text>
-            <text x="28" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
-              #cam=x,y,z&amp;g=Base64URL
-            </text>
+              <div class="arch-connector" aria-hidden="true">
+                <span class="arch-edge-label">Transforms</span>
+                <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                  <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
 
-            <line x1="228" y1="110" x2="262" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+              <section class="arch-node arch-node-codec" aria-label="Pure spatial codec">
+                <span class="arch-node-tag">2. Pure Codec</span>
+                <h3 class="arch-node-title">Spatial Math &amp; Hash <code class="arch-inline-file">public/lib/canvas-state.js</code></h3>
+                <ul class="arch-bullets">
+                  <li><code>screenToWorld()</code> / <code>worldToScreen()</code> inverse transforms</li>
+                  <li><code>hitTestNode(nodes, wx, wy)</code> in reverse z-order</li>
+                  <li><code>computeViewportMetrics()</code> AABB frustum culling</li>
+                  <li><code>measureHashBudget()</code> raw vs <code>deflate-raw</code> + <code>#trail=</code> import</li>
+                </ul>
+              </section>
 
-            <rect x="266" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="266" y="26" width="212" height="28" rx="8" fill="#f0fdfa" />
-            <text x="278" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#0f766e">
-              2. PURE SPATIAL CODEC
-            </text>
-            <text x="278" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              public/lib/canvas-state.js
-            </text>
-            <text x="278" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              screenToWorld / worldToScreen
-            </text>
-            <text x="278" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              hitTestNode(nodes, wx, wy)
-            </text>
-            <text x="278" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              computeVisibleViewportCount()
-            </text>
-            <text x="278" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0f766e">
-              encodeStateToHash / decode
-            </text>
+              <div class="arch-connector" aria-hidden="true">
+                <span class="arch-edge-label">postMessage</span>
+                <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                  <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
 
-            <line x1="478" y1="110" x2="512" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
+              <section class="arch-node arch-node-broker" aria-label="OffscreenCanvas worker">
+                <span class="arch-node-tag">3. Render Worker</span>
+                <h3 class="arch-node-title">OffscreenCanvas Worker <code class="arch-inline-file">public/canvas-renderer.js</code></h3>
+                <code class="arch-code-pill">transferControlToOffscreen()</code>
+                <ul class="arch-bullets">
+                  <li>rAF-coalesced scene draw using shared <code>canvas-draw.js</code></li>
+                  <li>Skips culled nodes and offscreen edges before 2D draw calls</li>
+                  <li>Reports <code>renderMs</code>, <code>visibleCount</code>, and <code>frameSeq</code></li>
+                </ul>
+                <p class="arch-footnote">Automatic fallback runs identical <code>drawSpatialScene()</code> on Main-Thread Canvas 2D.</p>
+              </section>
+            </div>
+          </div>
 
-            <rect x="516" y="26" width="212" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="516" y="26" width="212" height="28" rx="8" fill="#fef3c7" />
-            <text x="528" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#92400e">
-              3. OFFSCREEN WORKER
-            </text>
-            <text x="528" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              public/canvas-renderer.js
-            </text>
-            <text x="528" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              transferControlToOffscreen()
-            </text>
-            <text x="528" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              rAF coalesced scene draw
-            </text>
-            <text x="528" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              Frustum culling + 2D cards
-            </text>
-            <text x="528" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#92400e">
-              Fallback: main-thread 2D
-            </text>
+          <section class="arch-worker-bar" aria-label="Cloudflare Edge Worker">
+            <div class="arch-worker-head">
+              <h3 class="arch-worker-title">4. Cloudflare Edge Worker <code class="arch-inline-file">src/worker.ts</code></h3>
+              <span class="arch-worker-badge">Network Edge</span>
+            </div>
+            <p class="arch-worker-desc">
+              Serves static assets with <code>Cache-Control: no-cache</code>, stateless <code>GET /api/seed-graphs</code> and <code>GET /api/health</code>, and <code>frame-ancestors</code> CSP permitting <code>aifoc.us</code> embeds without <code>Cross-Origin-Embedder-Policy: require-corp</code>.
+            </p>
+          </section>
 
-            <line x1="728" y1="110" x2="762" y2="110" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)" />
-
-            <rect x="766" y="26" width="178" height="168" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5" />
-            <rect x="766" y="26" width="178" height="28" rx="8" fill="#ecfdf5" />
-            <text x="778" y="45" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#166534">
-              4. EDGE WORKER
-            </text>
-            <text x="778" y="76" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">
-              src/worker.ts
-            </text>
-            <text x="778" y="98" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              GET /api/seed-graphs
-            </text>
-            <text x="778" y="116" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              frame-ancestors aifoc.us
-            </text>
-            <text x="778" y="138" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">
-              No COEP require-corp
-            </text>
-            <text x="778" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#166534">
-              Cache-Control: no-cache
-            </text>
-          </svg>
-        </div>
+          <figcaption>
+            Input capture, spatial coordinate transforms, frustum culling, and OffscreenCanvas rasterization execute inside the browser origin while the Edge Worker remains stateless.
+          </figcaption>
+        </figure>
       </section>
 
       <section aria-labelledby="concept-heading">

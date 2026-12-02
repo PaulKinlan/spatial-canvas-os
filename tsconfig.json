@@ -3,9 +3,10 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["./worker-configuration.d.ts"],
     "allowJs": true,
+    "checkJs": true,
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -13,7 +14,9 @@
   },
   "include": [
     "src/**/*.ts",
-    "public/lib/canvas-state.js",
-    "public/lib/canvas-state.d.ts"
+    "public/lib/*.js",
+    "public/lib/*.d.ts",
+    "public/canvas-renderer.js",
+    "public/app.js"
   ]
 }

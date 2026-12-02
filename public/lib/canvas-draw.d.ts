@@ -7,6 +7,7 @@ export interface DrawSceneInput {
   viewport: { width: number; height: number; dpr: number };
   selectedId?: string | null;
   hoveredId?: string | null;
+  darkMode?: boolean;
 }
 
 export interface DrawSceneMetrics {

@@ -12,10 +12,10 @@ Primary specifications:
 
 ## Architecture
 
-- `public/lib/canvas-state.js` (+ `.d.ts`): Pure spatial graph presets (`SEED_GRAPHS`), `worldToScreen` / `screenToWorld` coordinate transforms, `hitTestNode`, `computeVisibleViewportCount`, and deterministic `encodeStateToHash` / `decodeStateFromHash` Base64URL serialization.
-- `public/lib/canvas-draw.js` (+ `.d.ts`): Shared 2D Canvas scene renderer with world-grid rendering, Bezier relation edges, and frustum culling.
+- `public/lib/canvas-state.js` (+ `.d.ts`): Pure spatial graph presets (`SEED_GRAPHS`), 300-node stress graph generator (`createStressGraph`), `worldToScreen` / `screenToWorld` coordinate transforms, `hitTestNode`, `computeVisibleViewportCount`, deterministic `encodeStateToHash` / `decodeStateFromHash` Base64URL serialization, `CompressionStream("deflate-raw")` hash budget measurement (`measureHashBudget`), and `#trail=` import (`decodeHypermediaTrail`).
+- `public/lib/canvas-draw.js` (+ `.d.ts`): Shared 2D Canvas scene renderer with world-grid rendering, Bezier relation edges, dark-mode palette support, and frustum culling.
 - `public/canvas-renderer.js`: Dedicated module Web Worker driving `OffscreenCanvas` rendering via `transferControlToOffscreen()`.
-- `public/app.js`: Pointer Events controller (`setPointerCapture`, pan, card drag, cursor-centered wheel zoom, keyboard navigation), automatic main-thread 2D Canvas fallback, live capability detection (`OffscreenCanvas`, `WebGPU`, `SharedArrayBuffer`, `crossOriginIsolated`), and Inspector updates without `innerHTML`.
+- `public/app.js`: Pointer Events controller (`setPointerCapture`, pan, card drag, cursor-centered wheel zoom, keyboard navigation), rAF-coalesced input + debounced hash/DOM sync, automatic main-thread 2D Canvas fallback, 300-node stress benchmark + 40ms main-thread jank simulation with live FPS telemetry, `?embed=1` height bridge, live capability detection (`OffscreenCanvas`, `Worker`, `Canvas 2D`, `Pointer Events`, `URL Hash`), and Inspector updates without `innerHTML`.
 - `src/worker.ts`: Cloudflare Worker serving `GET /api/seed-graphs`, `GET /api/health`, and `/` with `frame-ancestors` CSP (`https://aifoc.us` / `https://*.aifoc.us` / `localhost`) and no `Cross-Origin-Embedder-Policy: require-corp` header so cross-origin embeds work.
 
 ## Local Development & Verification
